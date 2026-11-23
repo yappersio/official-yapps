@@ -20,7 +20,7 @@ const MAX_VERSION_BYTES = 32;
 const MAX_URL_BYTES = 2_048;
 const MAX_LICENCE_BYTES = 64;
 
-// format.rs:33-38 allows these GitHub hosts. The official catalog is served
+// format.rs:33-37 allows these GitHub hosts. The official catalog is served
 // from yappers.io, so the planned icon host is included too; see the README.
 export const FORMAT_RS_ICON_HOSTS = new Set([
   "raw.githubusercontent.com",

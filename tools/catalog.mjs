@@ -82,7 +82,7 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
     bundles.set(id, xdc);
   }
 
-  apps.sort((left, right) => left.id.localeCompare(right.id));
+  apps.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
   validateCatalogApps(apps);
   return { apps, bundles };
 }

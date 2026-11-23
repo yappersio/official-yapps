@@ -211,26 +211,33 @@ function sortValue(value) {
   return value;
 }
 
+function ed25519(key, path) {
+  if (key.asymmetricKeyType !== "ed25519") {
+    throw new Error(`${path} is not an Ed25519 private key`);
+  }
+  return key;
+}
+
 /** Read a PKCS#8 PEM key, a PKCS#8 DER key or a raw 32-byte Ed25519 seed. */
 export function readPrivateKey(path) {
   const bytes = readFileSync(resolve(path));
   const text = bytes.toString("utf8");
   if (text.includes("-----BEGIN")) {
     try {
-      return createPrivateKey(text);
+      return ed25519(createPrivateKey(text), path);
     } catch (error) {
       throw new Error(`cannot read an Ed25519 private key from ${path}: ${error.message}`);
     }
   }
   try {
-    return createPrivateKey({ key: bytes, format: "der", type: "pkcs8" });
+    return ed25519(createPrivateKey({ key: bytes, format: "der", type: "pkcs8" }), path);
   } catch (error) {
     if (bytes.length === 32) {
-      return createPrivateKey({
+      return ed25519(createPrivateKey({
         key: Buffer.concat([ED25519_PKCS8_PREFIX, bytes]),
         format: "der",
         type: "pkcs8",
-      });
+      }), path);
     }
     throw new Error(`cannot read an Ed25519 private key from ${path}: ${error.message}`);
   }
