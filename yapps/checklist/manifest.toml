@@ -1,0 +1,13 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Checklist"
+description = "A shared checklist for a chat."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/checklist.update.json"
+auto_update = true
+name_tr = "Yapılacaklar"
+description_tr = "Sohbet için ortak bir yapılacaklar listesi."

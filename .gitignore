@@ -1,0 +1,4 @@
+dist/
+*.xdc
+node_modules/
+*.key

@@ -1,0 +1,18 @@
+{
+  "name": "yappers-official-yapps",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "The official Yappers Yapps, their release tooling and their signed catalog.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test test/ tools/",
+    "pack": "node tools/pack.mjs",
+    "preview": "node tools/preview.mjs",
+    "release:prepare": "node tools/release-prepare.mjs",
+    "catalog": "node tools/catalog.mjs"
+  }
+}
