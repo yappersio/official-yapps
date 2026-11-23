@@ -1,0 +1,94 @@
+name: Release Yapp
+
+on:
+  push:
+    tags:
+      - "*-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@v4
+
+      - name: Use Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run the tests
+        run: npm test
+
+      - name: Read and check the tag
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { appendFileSync } from "node:fs";
+          import { listYapps, REPO_ROOT } from "./tools/lib.mjs";
+          import { readYappRelease } from "./tools/release-prepare.mjs";
+
+          const tag = process.env.TAG ?? "";
+          const match = /^([a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?)-v([0-9]{1,5}\.[0-9]{1,5}\.[0-9]{1,5}(?:-[0-9A-Za-z.-]{1,16})?)$/.exec(tag);
+          if (!match) {
+            console.error(`tag must look like <id>-v<semver>, got ${tag}`);
+            process.exit(1);
+          }
+          const [, id, version] = match;
+          if (!listYapps(REPO_ROOT).includes(id)) {
+            console.error(`unknown Yapp: ${id}`);
+            process.exit(1);
+          }
+          const release = readYappRelease(REPO_ROOT, id);
+          if (release.version !== version) {
+            console.error(`tag version ${version} does not match ${id}'s manifest version ${release.version}`);
+            process.exit(1);
+          }
+          appendFileSync(process.env.GITHUB_OUTPUT, `id=${id}\nversion=${version}\n`);
+          NODE
+
+      - name: Build the released Yapp
+        run: node tools/release-prepare.mjs "${{ steps.tag.outputs.id }}"
+
+      # GitHub's "latest" release is per repository. Copy every other Yapp's
+      # currently published update document onto this release, so the stable
+      # releases/latest/download/<id>.update.json URL keeps working for all of
+      # them. Copying, rather than rebuilding, keeps each document's hash tied
+      # to the .xdc in that Yapp's own release tag.
+      - name: Collect the other Yapps' published update documents
+        env:
+          RELEASED_ID: ${{ steps.tag.outputs.id }}
+        run: |
+          set -euo pipefail
+          releases="$(gh release list --limit 1000 --json tagName,isPrerelease --jq '.[] | select(.isPrerelease == false) | .tagName')"
+          for id in $(node --input-type=module -e "import {listYapps} from './tools/lib.mjs'; process.stdout.write(listYapps().join(' '))"); do
+            if [ "$id" = "$RELEASED_ID" ]; then
+              continue
+            fi
+            tag="$(printf '%s\n' "$releases" | grep -E "^${id}-v" | sort -V | tail -n 1 || true)"
+            if [ -n "$tag" ]; then
+              rm -f "dist/${id}.update.json"
+              gh release download "$tag" --pattern "${id}.update.json" --dir dist
+            fi
+          done
+
+      # No signing here: CI never holds a private key. Signing the update
+      # document and the catalog is a local maintainer step documented in
+      # README.md.
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ steps.tag.outputs.id }} ${{ steps.tag.outputs.version }}
+          make_latest: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/${{ steps.tag.outputs.id }}.xdc
+            dist/*.update.json
