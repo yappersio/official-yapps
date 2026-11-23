@@ -1,0 +1,246 @@
+// MIT License. Copyright (c) 2026 Yappers contributors.
+//
+// Shared, dependency-free helpers for the Yapp release tools: a small manifest
+// reader, the changelog reader, canonical JSON and Ed25519 signing.
+
+import { createHash, createPrivateKey, sign, verify } from "node:crypto";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const REPO_URL = "https://github.com/yappersio/yappers-official-yapps";
+export const RELEASES_URL = `${REPO_URL}/releases`;
+export const UPDATES_LATEST = `${RELEASES_URL}/latest/download`;
+export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
+
+/** True when `id` is a directory name we are willing to read and put in a URL. */
+export function validYappId(id) {
+  return typeof id === "string"
+    && /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/.test(id);
+}
+
+export function yappsRoot(root = REPO_ROOT) {
+  return join(root, "yapps");
+}
+
+/** Every directory under `yapps/` that has a `manifest.toml`, sorted by id. */
+export function listYapps(root = REPO_ROOT) {
+  const directory = yappsRoot(root);
+  return readdirSync(directory)
+    .filter((name) => {
+      if (!validYappId(name)) return false;
+      const path = join(directory, name, "manifest.toml");
+      try {
+        return statSync(path).isFile();
+      } catch {
+        return false;
+      }
+    })
+    .sort();
+}
+
+/** Parse the TOML subset a Yapp manifest uses: flat tables, strings, ints, booleans. */
+export function parseManifest(text) {
+  const result = {};
+  let table = "top";
+
+  for (const [number, rawLine] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
+    const line = rawLine.trim();
+    if (line === "" || line.startsWith("#")) continue;
+
+    if (line.startsWith("[[")) {
+      throw new Error(`line ${number + 1}: array tables are not supported`);
+    }
+    if (line.startsWith("[")) {
+      const match = /^\[([A-Za-z0-9_.-]+)\]$/.exec(line);
+      if (!match) throw new Error(`line ${number + 1}: malformed table header`);
+      table = match[1];
+      if (result[table]) throw new Error(`line ${number + 1}: duplicate table ${table}`);
+      result[table] = {};
+      continue;
+    }
+
+    const equals = line.indexOf("=");
+    if (equals <= 0) throw new Error(`line ${number + 1}: expected key = value`);
+    const key = line.slice(0, equals).trim();
+    const rest = line.slice(equals + 1).trim();
+    if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error(`line ${number + 1}: malformed key`);
+    if (!result[table]) result[table] = {};
+    if (Object.hasOwn(result[table], key)) {
+      throw new Error(`line ${number + 1}: duplicate key ${table}.${key}`);
+    }
+    const { value, end } = parseTomlValue(rest, number + 1);
+    if (!/^\s*(?:#.*)?$/.test(rest.slice(end))) {
+      throw new Error(`line ${number + 1}: unexpected text after the value`);
+    }
+    result[table][key] = value;
+  }
+
+  return result;
+}
+
+function parseTomlValue(text, line) {
+  if (text.startsWith('"')) {
+    let index = 1;
+    let escaped = false;
+    for (; index < text.length; index += 1) {
+      const character = text[index];
+      if (escaped) {
+        escaped = false;
+      } else if (character === "\\") {
+        escaped = true;
+      } else if (character === '"') {
+        break;
+      }
+    }
+    if (index >= text.length) throw new Error(`line ${line}: unterminated string`);
+    let value;
+    try {
+      value = JSON.parse(text.slice(0, index + 1));
+    } catch {
+      throw new Error(`line ${line}: unsupported string escape`);
+    }
+    return { value, end: index + 1 };
+  }
+  if (text.startsWith("'")) {
+    const close = text.indexOf("'", 1);
+    if (close < 0) throw new Error(`line ${line}: unterminated literal string`);
+    return { value: text.slice(1, close), end: close + 1 };
+  }
+  const match = /^(true|false|-?\d+)/.exec(text);
+  if (!match) throw new Error(`line ${line}: unsupported value`);
+  return {
+    value: match[1] === "true" ? true : match[1] === "false" ? false : Number(match[1]),
+    end: match[0].length,
+  };
+}
+
+/** Read and parse one `yapps/<id>/manifest.toml`. */
+export function readManifest(root, id) {
+  if (!validYappId(id)) throw new Error(`invalid Yapp id: ${id}`);
+  const path = join(yappsRoot(root), id, "manifest.toml");
+  const manifest = parseManifest(readFileSync(path, "utf8"));
+  return manifest;
+}
+
+export function requireString(object, key, label) {
+  const value = object?.[key];
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${label} must be a non-empty string`);
+  }
+  return value;
+}
+
+export function requireInteger(object, key, label) {
+  const value = object?.[key];
+  if (!Number.isInteger(value)) throw new Error(`${label} must be an integer`);
+  return value;
+}
+
+export function requireBoolean(object, key, label) {
+  const value = object?.[key];
+  if (typeof value !== "boolean") throw new Error(`${label} must be true or false`);
+  return value;
+}
+
+/**
+ * The changelog section for one version:
+ *
+ *   ## 1.0.0
+ *   ### en
+ *   ...
+ *   ### tr
+ *   ...
+ */
+export function readChangelog(root, id, version) {
+  const path = join(yappsRoot(root), id, "CHANGELOG.md");
+  const lines = readFileSync(path, "utf8").replace(/^\uFEFF/, "").split(/\r?\n/);
+  const start = lines.findIndex((line) => new RegExp(`^##\\s+${escapeRegExp(version)}\\s*$`).test(line));
+  if (start < 0) throw new Error(`${id}: CHANGELOG.md has no section for ${version}`);
+
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^##\s+/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+
+  const sections = {};
+  let language = null;
+  for (const line of lines.slice(start + 1, end)) {
+    const heading = /^###\s+([A-Za-z0-9_-]+)\s*$/.exec(line);
+    if (heading) {
+      language = heading[1].toLowerCase();
+      if (sections[language] !== undefined) {
+        throw new Error(`${id}: ${version} repeats the ${language} changelog section`);
+      }
+      sections[language] = [];
+      continue;
+    }
+    if (language !== null) sections[language].push(line);
+  }
+
+  const text = (key) => {
+    if (!sections[key]) throw new Error(`${id}: ${version} is missing its ${key} changelog section`);
+    const value = sections[key].join("\n").trim();
+    if (value === "") throw new Error(`${id}: ${version} has an empty ${key} changelog section`);
+    return value;
+  };
+  return { en: text("en"), tr: text("tr") };
+}
+
+export function escapeRegExp(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** JSON with every object key sorted, no whitespace: the bytes an update signature covers. */
+export function canonicalJson(value) {
+  return JSON.stringify(sortValue(value));
+}
+
+function sortValue(value) {
+  if (Array.isArray(value)) return value.map(sortValue);
+  if (value && typeof value === "object") {
+    const sorted = {};
+    for (const key of Object.keys(value).sort()) sorted[key] = sortValue(value[key]);
+    return sorted;
+  }
+  return value;
+}
+
+/** Read a PKCS#8 PEM key, a PKCS#8 DER key or a raw 32-byte Ed25519 seed. */
+export function readPrivateKey(path) {
+  const bytes = readFileSync(resolve(path));
+  try {
+    return createPrivateKey(bytes);
+  } catch (error) {
+    if (bytes.length === 32) {
+      return createPrivateKey({
+        key: Buffer.concat([ED25519_PKCS8_PREFIX, bytes]),
+        format: "der",
+        type: "pkcs8",
+      });
+    }
+    throw new Error(`cannot read an Ed25519 private key from ${path}: ${error.message}`);
+  }
+}
+
+export function sha256Hex(bytes) {
+  return createHash("sha256").update(bytes).digest("hex");
+}
+
+export function signBytes(privateKey, bytes) {
+  return sign(null, bytes, privateKey);
+}
+
+export function verifyBytes(publicKey, bytes, signature) {
+  return verify(null, bytes, publicKey, signature);
+}
+
+/** `catalog.sig` is 128 lowercase hex characters plus a newline. */
+export function signatureHex(signature) {
+  return `${signature.toString("hex")}\n`;
+}
