@@ -1,7 +1,7 @@
 # Official Yapps
 
-The two official Yapps, both usable in any standard webxdc host and as fixtures for the host lane's
-`webxdc.yappers` support:
+The two official Yapps, both usable in any standard webxdc host and as fixtures for the host
+compatibility tests:
 
 - `checklist/` — a shared list. Every update is an operation (`add`, `check`, `remove`), so peers
   that receive the operations in different orders converge. A remove before its add stays a
@@ -12,7 +12,7 @@ The two official Yapps, both usable in any standard webxdc host and as fixtures 
   wrong-turn or off-chain move is skipped instead of freezing the game. The app is not an
   anti-cheat system: a modified client controls its own updates.
 
-Every file carries an MIT header; each app has the full `LICENSE`. There is no build step, no
+Every source file carries an MIT header; each app has the full `LICENSE`. There is no build step, no
 network request, no external font and no framework. The UI is English or Turkish from
 `navigator.language`, follows `prefers-color-scheme`, and has keyboard focus styles, labels and an
 `aria-live` status.

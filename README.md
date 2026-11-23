@@ -172,7 +172,7 @@ The field mapping to
 | `id` | `CatalogApp.id`, `valid_id` at 242-252 | 1-64 bytes, lowercase letters/digits/`.`/`_`/`-`, letter or digit at both ends, unique |
 | `name.en`, `name.tr` | `Localized` at 40-46, bounds at 203-215 | 1-80 characters and at most 240 bytes each, no control characters |
 | `description.en`, `description.tr` | same, bounds at 203-215 | 1-500 characters and at most 2,000 bytes each, no control characters |
-| `icon` | `valid_icon_url` at 298-302, hosts at 33-38 | absolute `https`, no credentials or fragment, host allowlist, path longer than `/` |
+| `icon` | `valid_icon_url` at 298-302, hosts at 33-37 | absolute `https`, no credentials or fragment, host allowlist, path longer than `/` |
 | `version` | `valid_version` at 261-283 | `MAJOR.MINOR.PATCH`, each 1-5 digits, optional `-prerelease` of at most 16 characters |
 | `url` | `valid_release_url` / `release_path` at 310-336 | `github.com/<owner>/<repo>/releases/download/<tag>/<asset>` or `objects.githubusercontent.com/...` |
 | `sha256` | `valid_sha256` at 285-290 | exactly 64 lowercase hex characters |
@@ -182,7 +182,7 @@ The field mapping to
 | `minApi` | `CatalogApp` camelCase rename at 51, bounds at 236-238 | 1 to 1,000; the catalog parses strictly (`deny_unknown_fields`) |
 | whole array | `verify_catalog` at 149-176 | at most 500 apps, at most 256 KiB, duplicate ids refused |
 
-**Icon host note.** The current `format.rs` icon allowlist (lines 33-38) names only
+**Icon host note.** The current `format.rs` icon allowlist (lines 33-37) names only
 `raw.githubusercontent.com`, `github.com` and `objects.githubusercontent.com`. The release brief for
 this repository points icons at `https://yappers.io/yapps/icons/<id>.png`, so that is the default;
 a client build whose allowlist has not added `yappers.io` will refuse the catalog. Until that host
