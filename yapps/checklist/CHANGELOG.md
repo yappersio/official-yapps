@@ -1,3 +1,5 @@
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+
 # Checklist changelog
 
 ## 1.0.0

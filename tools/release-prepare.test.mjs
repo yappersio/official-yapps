@@ -126,9 +126,9 @@ test("a raw 32-byte Ed25519 seed can sign too", () => {
   const directory = mkdtempSync(join(tmpdir(), "yappers-release-raw-"));
   try {
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-    const jwk = privateKey.export({ format: "jwk" });
-    assert.ok(jwk.d);
-    const seed = Buffer.from(jwk.d, "base64url");
+    // Ed25519 PKCS#8 DER is a fixed prefix followed by the 32-byte seed.
+    const der = privateKey.export({ type: "pkcs8", format: "der" });
+    const seed = der.subarray(der.length - 32);
     const path = join(directory, "raw-seed.key");
     writeFileSync(path, seed);
 

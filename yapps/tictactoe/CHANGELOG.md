@@ -1,3 +1,5 @@
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+
 # Tic-tac-toe changelog
 
 ## 1.0.0
