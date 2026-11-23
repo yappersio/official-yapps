@@ -9,7 +9,7 @@
 // Output: dist/<id>.xdc and dist/<id>.update.json. Signing is always local; CI
 // never receives a key.
 
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -139,6 +139,9 @@ export function prepareRelease(root, id, {
     throw new Error(`${id}: the written .xdc does not match its hash`);
   }
 
+  const updatePath = join(distDir, `${id}.update.json`);
+  rmSync(updatePath, { force: true });
+
   let document = unsigned;
   if (signKey) {
     const privateKey = readPrivateKey(signKey);
@@ -146,7 +149,6 @@ export function prepareRelease(root, id, {
     document = { ...unsigned, signature: signature.toString("hex") };
   }
 
-  const updatePath = join(distDir, `${id}.update.json`);
   writeFileSync(updatePath, `${JSON.stringify(document, null, 2)}\n`);
   return { xdcPath, updatePath, update: document, sha256 };
 }

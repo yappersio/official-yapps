@@ -105,14 +105,13 @@ export function writeCatalog(root = REPO_ROOT, {
   const catalogPath = join(distDir, "catalog.json");
   writeFileSync(catalogPath, bytes);
 
+  // Never leave a signature from an earlier build beside a newer catalog.
   const signaturePath = join(distDir, "catalog.sig");
+  rmSync(signaturePath, { force: true });
   if (signKey) {
     const privateKey = readPrivateKey(signKey);
     const signature = signBytes(privateKey, bytes);
     writeFileSync(signaturePath, signatureHex(signature));
-  } else {
-    // Never leave a signature from an earlier build beside a newer catalog.
-    rmSync(signaturePath, { force: true });
   }
 
   return { catalogPath, signaturePath: signKey ? signaturePath : null, apps, bytes };

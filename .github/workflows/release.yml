@@ -72,7 +72,8 @@ jobs:
             if [ "$id" = "$RELEASED_ID" ]; then
               continue
             fi
-            tag="$(printf '%s\n' "$releases" | grep -E "^${id}-v" | sort -V | tail -n 1 || true)"
+            pattern="${id//./\\.}"
+            tag="$(printf '%s\n' "$releases" | grep -E "^${pattern}-v" | sort -V | tail -n 1 || true)"
             if [ -n "$tag" ]; then
               rm -f "dist/${id}.update.json"
               gh release download "$tag" --pattern "${id}.update.json" --dir dist
