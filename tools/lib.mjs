@@ -3,7 +3,7 @@
 // Shared, dependency-free helpers for the Yapp release tools: a small manifest
 // reader, the changelog reader, canonical JSON and Ed25519 signing.
 
-import { createHash, createPrivateKey, sign, verify } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,7 @@ export const UPDATES_LATEST = `${RELEASES_URL}/latest/download`;
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 const ED25519_PKCS8_PREFIX = Buffer.from("302e020100300506032b657004220420", "hex");
+const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
 /** True when `id` is a directory name we are willing to read and put in a URL. */
 export function validYappId(id) {
@@ -41,10 +42,15 @@ export function listYapps(root = REPO_ROOT) {
     .sort();
 }
 
-/** Parse the TOML subset a Yapp manifest uses: flat tables, strings, ints, booleans. */
+/**
+ * Parse the TOML subset a Yapp manifest uses: dotted tables, strings, ints,
+ * booleans and arrays of those values. It is deliberately small; the manifest
+ * is a flat document plus `[yappers]` and `[yappers.l10n.<language>]`.
+ */
 export function parseManifest(text) {
   const result = {};
-  let table = "top";
+  let tablePath = ["top"];
+  const declaredTables = new Set();
 
   for (const [number, rawLine] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
     const line = rawLine.trim();
@@ -54,11 +60,16 @@ export function parseManifest(text) {
       throw new Error(`line ${number + 1}: array tables are not supported`);
     }
     if (line.startsWith("[")) {
-      const match = /^\[([A-Za-z0-9_.-]+)\]$/.exec(line);
+      const match = /^\[([A-Za-z0-9_.-]+)\](?:\s*#.*)?$/.exec(line);
       if (!match) throw new Error(`line ${number + 1}: malformed table header`);
-      table = match[1];
-      if (result[table]) throw new Error(`line ${number + 1}: duplicate table ${table}`);
-      result[table] = {};
+      tablePath = match[1].split(".");
+      if (tablePath.some((part) => part === "")) {
+        throw new Error(`line ${number + 1}: malformed table header`);
+      }
+      const name = tablePath.join(".");
+      if (declaredTables.has(name)) throw new Error(`line ${number + 1}: duplicate table ${name}`);
+      declaredTables.add(name);
+      tableAt(result, tablePath, number + 1);
       continue;
     }
 
@@ -67,21 +78,38 @@ export function parseManifest(text) {
     const key = line.slice(0, equals).trim();
     const rest = line.slice(equals + 1).trim();
     if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error(`line ${number + 1}: malformed key`);
-    if (!result[table]) result[table] = {};
-    if (Object.hasOwn(result[table], key)) {
-      throw new Error(`line ${number + 1}: duplicate key ${table}.${key}`);
+    const target = tableAt(result, tablePath, number + 1);
+    if (Object.hasOwn(target, key)) {
+      throw new Error(`line ${number + 1}: duplicate key ${tablePath.join(".")}.${key}`);
     }
     const { value, end } = parseTomlValue(rest, number + 1);
     if (!/^\s*(?:#.*)?$/.test(rest.slice(end))) {
       throw new Error(`line ${number + 1}: unexpected text after the value`);
     }
-    result[table][key] = value;
+    target[key] = value;
   }
 
   return result;
 }
 
+function tableAt(root, path, line) {
+  let current = root;
+  for (const part of path) {
+    const next = current[part];
+    if (next === undefined) {
+      current[part] = {};
+    } else if (next === null || typeof next !== "object" || Array.isArray(next)) {
+      throw new Error(`line ${line}: ${path.join(".")} is not a table`);
+    }
+    current = current[part];
+  }
+  return current;
+}
+
 function parseTomlValue(text, line) {
+  if (text.startsWith("[")) {
+    return parseTomlArray(text, line);
+  }
   if (text.startsWith('"')) {
     let index = 1;
     let escaped = false;
@@ -117,6 +145,33 @@ function parseTomlValue(text, line) {
   };
 }
 
+function parseTomlArray(text, line) {
+  const values = [];
+  let index = 1;
+  let expectValue = true;
+  while (index < text.length) {
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] === "]") {
+      return { value: values, end: index + 1 };
+    }
+    if (!expectValue) throw new Error(`line ${line}: expected a comma in an array`);
+    const parsed = parseTomlValue(text.slice(index), line);
+    values.push(parsed.value);
+    index += parsed.end;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] === ",") {
+      index += 1;
+      expectValue = true;
+      continue;
+    }
+    if (text[index] === "]") {
+      return { value: values, end: index + 1 };
+    }
+    throw new Error(`line ${line}: expected a comma or ] in an array`);
+  }
+  throw new Error(`line ${line}: unterminated array`);
+}
+
 /** Read and parse one `yapps/<id>/manifest.toml`. */
 export function readManifest(root, id) {
   if (!validYappId(id)) throw new Error(`invalid Yapp id: ${id}`);
@@ -145,8 +200,18 @@ export function requireBoolean(object, key, label) {
   return value;
 }
 
+export function requireStringArray(object, key, label) {
+  const value = object?.[key];
+  if (!Array.isArray(value) || value.length === 0
+    || value.some((item) => typeof item !== "string" || item.length === 0)) {
+    throw new Error(`${label} must be a non-empty array of strings`);
+  }
+  return value;
+}
+
 /**
- * The changelog section for one version:
+ * The changelog section for one version. English is required; other
+ * `### <language>` sections are optional and appear in the update document:
  *
  *   ## 1.0.0
  *   ### en
@@ -168,28 +233,32 @@ export function readChangelog(root, id, version) {
     }
   }
 
-  const sections = {};
+  const sections = new Map();
   let language = null;
   for (const line of lines.slice(start + 1, end)) {
     const heading = /^###\s+([A-Za-z0-9_-]+)\s*$/.exec(line);
     if (heading) {
       language = heading[1].toLowerCase();
-      if (sections[language] !== undefined) {
+      if (sections.has(language)) {
         throw new Error(`${id}: ${version} repeats the ${language} changelog section`);
       }
-      sections[language] = [];
+      sections.set(language, []);
       continue;
     }
-    if (language !== null) sections[language].push(line);
+    if (language !== null) sections.get(language).push(line);
   }
 
-  const text = (key) => {
-    if (!sections[key]) throw new Error(`${id}: ${version} is missing its ${key} changelog section`);
-    const value = sections[key].join("\n").trim();
-    if (value === "") throw new Error(`${id}: ${version} has an empty ${key} changelog section`);
-    return value;
-  };
-  return { en: text("en"), tr: text("tr") };
+  const text = {};
+  for (const [code, body] of sections) {
+    const value = body.join("\n").trim();
+    if (value === "") throw new Error(`${id}: ${version} has an empty ${code} changelog section`);
+    text[code] = value;
+  }
+  if (typeof text.en !== "string") {
+    throw new Error(`${id}: ${version} is missing its en changelog section`);
+  }
+  const others = Object.fromEntries(Object.entries(text).filter(([code]) => code !== "en"));
+  return { en: text.en, ...others };
 }
 
 export function escapeRegExp(value) {
@@ -245,6 +314,57 @@ export function readPrivateKey(path) {
 
 export function sha256Hex(bytes) {
   return createHash("sha256").update(bytes).digest("hex");
+}
+
+/** The 32-byte Ed25519 public key as 64 lowercase hex: `key.rs::PUBLIC_KEY_HEX`. */
+export function publicKeyHexFromPrivateKey(privateKey) {
+  const key = createPublicKey(privateKey);
+  if (key.asymmetricKeyType !== "ed25519") {
+    throw new Error("the signing key is not Ed25519");
+  }
+  const spki = key.export({ type: "spki", format: "der" });
+  return spki.subarray(spki.length - 32).toString("hex");
+}
+
+/** `key.rs::fingerprint`: SHA-256 of the raw public key bytes, lowercase hex. */
+export function fingerprintPublicKey(publicKeyHex) {
+  if (!/^[0-9a-f]{64}$/.test(publicKeyHex)) {
+    throw new Error("an Ed25519 public key is 64 lowercase hex characters");
+  }
+  return sha256Hex(Buffer.from(publicKeyHex, "hex"));
+}
+
+export function publicKeyFromHex(publicKeyHex) {
+  if (!/^[0-9a-f]{64}$/.test(publicKeyHex)) {
+    throw new Error("an Ed25519 public key is 64 lowercase hex characters");
+  }
+  return createPublicKey({
+    key: Buffer.concat([ED25519_SPKI_PREFIX, Buffer.from(publicKeyHex, "hex")]),
+    format: "der",
+    type: "spki",
+  });
+}
+
+/**
+ * The planned two-key verifier: accept the signature under either pinned key.
+ * Returns the matching public key hex, or null.
+ */
+export function verifyWithAnyKey(bytes, signature, publicKeyHexes) {
+  let value = signature;
+  if (typeof value === "string") {
+    const text = value.replace(/[\r\n]+$/, "");
+    if (!/^[0-9a-f]{128}$/.test(text)) {
+      throw new Error("catalog.sig must be 128 lowercase hex characters");
+    }
+    value = Buffer.from(text, "hex");
+  }
+  if (!Buffer.isBuffer(value) || value.length !== 64) {
+    throw new Error("a catalog signature must be 64 raw bytes");
+  }
+  for (const publicKeyHex of publicKeyHexes) {
+    if (verifyBytes(publicKeyFromHex(publicKeyHex), bytes, value)) return publicKeyHex;
+  }
+  return null;
 }
 
 export function signBytes(privateKey, bytes) {

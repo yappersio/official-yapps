@@ -9,5 +9,11 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/checklist.update.json"
 auto_update = true
-name_tr = "Yapılacaklar"
-description_tr = "Sohbet için ortak bir yapılacaklar listesi."
+description = "A shared checklist everyone in the chat can tick off."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["productivity"]
+
+[yappers.l10n.tr]
+name = "Yapılacaklar"
+description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."

@@ -9,5 +9,11 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/tictactoe.update.json"
 auto_update = true
-name_tr = "XOX"
-description_tr = "Sohbet için iki oyunculu XOX."
+description = "Play tic-tac-toe with a friend, move by move."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["games"]
+
+[yappers.l10n.tr]
+name = "XOX"
+description = "Bir arkadaşınla sırayla XOX oyna."

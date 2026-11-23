@@ -62,15 +62,22 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/checklist.update.json"
 auto_update = true
-name_tr = "Yapılacaklar"
-description_tr = "Sohbet için ortak bir yapılacaklar listesi."
+description = "A shared checklist everyone in the chat can tick off."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["productivity"]
+
+[yappers.l10n.tr]
+name = "Yapılacaklar"
+description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."
 ```
 
-`name_tr` and `description_tr` are the catalog's Turkish name and description. Each app's
-`CHANGELOG.md` carries an `### en` and an `### tr` section for every released version; the release
-tool turns the current version's sections into the update document's changelog. The client shows
-that changelog and the person confirms the update. See the repository README for the full release
-and signing flow.
+The manifest is the single source for the catalog's name, description, category and translations.
+Categories are one or more of `games`, `productivity`, `social`, `tools` and `fun`. Each app's
+`CHANGELOG.md` has an `### en` section per released version; other languages are optional and the
+existing Turkish sections are kept. The release tool turns the current version's sections into the
+update document's changelog. The client shows that changelog and the person confirms the update.
+See the repository README for the full release and signing flow.
 
 ## Preview and pack
 

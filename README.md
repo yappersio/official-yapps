@@ -20,10 +20,11 @@ yapps/<id>/                 one official Yapp
   index.html, style.css     the app shell, light and dark
   icon.png                  256x256 app icon
   manifest.toml             webxdc manifest plus the [yappers] table
-  CHANGELOG.md              one en and one tr section per version
+  CHANGELOG.md              English per version; other languages optional
   LICENSE                   MIT
 test/                       Yapp tests and the fake two-peer host/DOM
-tools/                      pack, preview, icon, release and catalog tools
+tools/                      pack, preview, icon, keygen, release and catalog tools
+docs/signing.md             the maintainer's catalog-signing steps
 dist/                       build output, ignored by git
 .github/workflows/          the tag-driven release workflow
 ```
@@ -60,12 +61,25 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/checklist.update.json"
 auto_update = true
-name_tr = "Yapılacaklar"
-description_tr = "Sohbet için ortak bir yapılacaklar listesi."
+description = "A shared checklist everyone in the chat can tick off."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["productivity"]
+
+[yappers.l10n.tr]
+name = "Yapılacaklar"
+description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."
 ```
 
-`name_tr` and `description_tr` are catalog translations; the catalog requires English and Turkish
-for both. The app UI itself also ships both languages.
+The top-level `name` is the standard webxdc name. `[yappers].description` is the English catalog
+description; `author`, `homepage` and `categories` describe the Yapp everywhere Yappers lists it.
+Categories are one or more of `games`, `productivity`, `social`, `tools` and `fun`. Optional
+`[yappers.l10n.<language>]` tables provide a translated name and description; Turkish is present
+for both official Yapps, and the catalog falls back to English if a translation is absent.
+
+The manifest is the single source for the catalog's name, description, category and translations.
+The signed catalog format itself has no category field yet, so `catalog.mjs` validates the
+categories and exposes them to its caller without adding a field the host would reject.
 
 `auto_update = true` means the author allows update checks. It does **not** mean an update is
 applied silently: the person still sees the changelog and confirms it.
@@ -84,20 +98,22 @@ document like this one:
   "url": "https://github.com/yappersio/yappers-official-yapps/releases/download/checklist-v1.0.0/checklist.xdc",
   "sha256": "…64 lowercase hex…",
   "size": 12345,
-  "changelog": { "en": "…", "tr": "…" },
+  "changelog": { "en": "…" },
   "published": "2026-11-24"
 }
 ```
 
-The document points at one immutable release asset. The client shows the new version's changelog in
-the person's language when it has one, otherwise English, and the person confirms before anything is
-downloaded or opened. After the download the host requires the exact `size` and `sha256`; the new
-bundle is then a new app hash, so the trust card shows it as changed. A Space app channel updates
-its pin; a DM or group sends the new version as a new Yapp, as described in the client design.
+The document points at one immutable release asset. The changelog always has `en`; other language
+keys appear only when that version's `CHANGELOG.md` has a section for the language. The client shows
+the changelog in the person's language when the author wrote one, otherwise English as written, and
+the person confirms before anything is downloaded or opened. After the download the host requires
+the exact `size` and `sha256`; the new bundle is then a new app hash, so the trust card shows it as
+changed. A Space app channel updates its pin; a DM or group sends the new version as a new Yapp, as
+described in the client design.
 
-`tools/release-prepare.mjs` reads the version from the manifest and the matching English and Turkish
-sections from `CHANGELOG.md`. It refuses a version mismatch, a missing section or a URL the catalog
-host would not accept. Signing is optional:
+`tools/release-prepare.mjs` reads the version from the manifest and the English section plus any
+optional language sections from `CHANGELOG.md`. It refuses a version mismatch, a missing English
+section or a URL the catalog host would not accept. Signing is optional:
 
 ```sh
 node tools/release-prepare.mjs checklist --sign /secure/yappers-update-key.pem
@@ -110,7 +126,8 @@ recursively, arrays in order, and no whitespace. Keys are UTF-8 strings, numbers
 ## Release a Yapp
 
 1. Bump `version` in both places in `manifest.toml`.
-2. Add matching `## <version>` / `### en` / `### tr` sections to that Yapp's `CHANGELOG.md`.
+2. Add a matching `## <version>` / `### en` section to that Yapp's `CHANGELOG.md`. Other languages
+   are optional; the existing Turkish sections can stay.
 3. Run `npm test`, and preview the app.
 4. Run `npm run release:prepare -- <id>`. Optional: add `--sign <key>` to sign the update document.
 5. Commit, then tag and push `<id>-v<version>` (for example `checklist-v1.0.0`).
@@ -142,7 +159,7 @@ CI never receives a private key and never signs. The workflow builds unsigned up
 ship a signed document, run `release:prepare --sign` locally and attach/replace it with
 `gh release upload <tag> dist/<id>.update.json --clobber`, or create that release locally. The
 catalog signature is also produced locally; see below. Keys live outside this repository and
-`*.key` is ignored.
+`*.key` and `*.pem` are ignored.
 
 ## The signed catalog
 
@@ -152,17 +169,30 @@ hashed, so the catalog always describes real local bytes.
 
 ```sh
 npm run catalog
-npm run catalog -- --sign /secure/yappers-catalog-key.pem
+npm run catalog -- --sign /secure/yappers-catalog-main.pem
 ```
 
 The official catalog is served at `https://yappers.io/yapps/catalog.json` with
 `https://yappers.io/yapps/catalog.sig` beside it. App downloads point at this repository's GitHub
 release assets; icons point at `https://yappers.io/yapps/icons/<id>.png`.
 
+The app pins **two** Ed25519 public keys, a main key and a backup key, and accepts a catalog signed
+by either. `catalog.sig` stays one signature. Generate the pair once:
+
+```sh
+node tools/keygen.mjs --out /secure/yappers-catalog-main.pem --label main
+node tools/keygen.mjs --out /secure/yappers-catalog-backup.pem --label backup
+```
+
+Each command prints the 64-lowercase-hex public key and its fingerprint. Send the two public keys
+to the developer, who pins both in the app; keep the private files offline. The full non-expert
+steps are in [docs/signing.md](docs/signing.md). `catalog.mjs --sign` prints the fingerprint of the
+key it used, so it can be checked against the pinned key.
+
 `catalog.json` is a UTF-8 JSON array (at most 500 apps, at most 256 KiB). `catalog.sig` is the raw
 Ed25519 signature over the exact `catalog.json` bytes, written as 128 lowercase hex characters plus
-a newline. The host checks the signature before parsing, then applies the bounds below. The pinned
-public key and the catalog URLs live in the Yappers client, not here.
+a newline. The host checks the signature against either pinned key before parsing, then applies the
+bounds below. The pinned keys and the catalog URLs live in the Yappers client, not here.
 
 The field mapping to
 `apps/desktop/src-tauri/src/webxdc_catalog/format.rs` in the Yappers client repository:
@@ -197,9 +227,10 @@ npm test
 ```
 
 The suite moves the original app tests (convergence, host-verified sender, keyboard/DOM flows and
-the linear-time replay checks) and adds release and catalog tests. The new tests build a throwaway
-Ed25519 key in a temporary directory and round-trip both signatures; no real key exists in the
-repository. Every script can be syntax-checked with `node --check`.
+the linear-time replay checks) and adds manifest, changelog, release, keygen and catalog tests. The
+signing tests make throwaway Ed25519 keys in temporary directories, sign with a main and a backup
+key, and use a two-key verifier that accepts either one and refuses anything else. No real key
+exists in the repository. Every script can be syntax-checked with `node --check`.
 
 ## Contributing
 

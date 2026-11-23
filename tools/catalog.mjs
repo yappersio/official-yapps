@@ -4,11 +4,12 @@
 // Build the signed-catalog payload from every Yapp in `yapps/`:
 //
 //   node tools/catalog.mjs
-//   node tools/catalog.mjs --sign /secure/catalog-key.pem
+//   node tools/catalog.mjs --sign /secure/yappers-catalog-main.pem
 //
 // `catalog.json` is the exact byte string the host verifies; `catalog.sig` is
 // the raw Ed25519 signature over those bytes as 128 lowercase hex characters.
-// Signing is a local maintainer step. CI never holds the key.
+// A signed build prints the signing key's fingerprint. Signing is a local
+// maintainer step; CI never holds the key.
 
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -21,12 +22,15 @@ import {
   validReleaseUrl,
 } from "./catalog-format.mjs";
 import {
+  fingerprintPublicKey,
   listYapps,
+  publicKeyHexFromPrivateKey,
   readManifest,
   readPrivateKey,
   REPO_ROOT,
   REPO_URL,
   requireString,
+  requireStringArray,
   sha256Hex,
   signBytes,
   signatureHex,
@@ -35,7 +39,67 @@ import { buildXdc } from "./pack.mjs";
 import { readYappRelease } from "./release-prepare.mjs";
 
 export const OFFICIAL_ICON_BASE = "https://yappers.io/yapps/icons";
+export const CATEGORIES = new Set(["games", "productivity", "social", "tools", "fun"]);
 const GITHUB_ICON_BASE = "https://raw.githubusercontent.com/yappersio/yappers-official-yapps/main/yapps";
+
+/**
+ * Read the `[yappers]` metadata the manifest owns. The signed catalog has no
+ * category field today, so categories are validated here and returned for the
+ * caller/catalog page rather than serialized into `catalog.json`.
+ */
+export function readYappMetadata(root, id) {
+  const { top, yappers } = readManifest(root, id);
+  const name = requireString(top, "name", `${id}: name`);
+  const description = requireString(yappers, "description", `${id}: [yappers].description`);
+  const author = requireString(yappers, "author", `${id}: [yappers].author`);
+  const homepage = requireString(yappers, "homepage", `${id}: [yappers].homepage`);
+  let homepageUrl;
+  try {
+    homepageUrl = new URL(homepage);
+  } catch {
+    throw new Error(`${id}: [yappers].homepage must be an https URL`);
+  }
+  if (homepageUrl.protocol !== "https:") {
+    throw new Error(`${id}: [yappers].homepage must be an https URL`);
+  }
+
+  const categories = requireStringArray(yappers, "categories", `${id}: [yappers].categories`);
+  for (const category of categories) {
+    if (!CATEGORIES.has(category)) {
+      throw new Error(`${id}: unknown category ${category}; use ${[...CATEGORIES].join(", ")}`);
+    }
+  }
+
+  const l10n = {};
+  if (yappers.l10n !== undefined) {
+    if (!yappers.l10n || typeof yappers.l10n !== "object" || Array.isArray(yappers.l10n)) {
+      throw new Error(`${id}: [yappers.l10n] must be a table of languages`);
+    }
+    for (const [language, text] of Object.entries(yappers.l10n)) {
+      if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) {
+        throw new Error(`${id}: invalid language code in [yappers.l10n.${language}]`);
+      }
+      if (!text || typeof text !== "object" || Array.isArray(text)) {
+        throw new Error(`${id}: [yappers.l10n.${language}] must be a table`);
+      }
+      for (const key of Object.keys(text)) {
+        if (key !== "name" && key !== "description") {
+          throw new Error(`${id}: [yappers.l10n.${language}] may only have name and description`);
+        }
+      }
+      l10n[language] = {
+        name: requireString(text, "name", `${id}: [yappers.l10n.${language}].name`),
+        description: requireString(
+          text,
+          "description",
+          `${id}: [yappers.l10n.${language}].description`,
+        ),
+      };
+    }
+  }
+
+  return { name, description, author, homepage, categories, l10n };
+}
 
 export function iconUrlFor(id, { iconBase = OFFICIAL_ICON_BASE, githubIcons = false } = {}) {
   return githubIcons
@@ -50,14 +114,14 @@ export function iconUrlFor(id, { iconBase = OFFICIAL_ICON_BASE, githubIcons = fa
 export function buildCatalog(root = REPO_ROOT, options = {}) {
   const apps = [];
   const bundles = new Map();
+  const metadata = new Map();
 
   for (const id of listYapps(root)) {
     const { version, minApi } = readYappRelease(root, id);
-    const { top, yappers } = readManifest(root, id);
-    const nameEn = requireString(top, "name", `${id}: name`);
-    const nameTr = requireString(yappers, "name_tr", `${id}: [yappers].name_tr`);
-    const descriptionEn = requireString(top, "description", `${id}: description`);
-    const descriptionTr = requireString(yappers, "description_tr", `${id}: [yappers].description_tr`);
+    const meta = readYappMetadata(root, id);
+    const translated = meta.l10n.tr ?? {};
+    const nameTr = translated.name ?? meta.name;
+    const descriptionTr = translated.description ?? meta.description;
 
     const directory = join(root, "yapps", id);
     const xdc = buildXdc(directory);
@@ -68,8 +132,8 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
 
     apps.push({
       id,
-      name: { en: nameEn, tr: nameTr },
-      description: { en: descriptionEn, tr: descriptionTr },
+      name: { en: meta.name, tr: nameTr },
+      description: { en: meta.description, tr: descriptionTr },
       icon,
       version,
       url,
@@ -80,11 +144,16 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
       minApi,
     });
     bundles.set(id, xdc);
+    metadata.set(id, {
+      author: meta.author,
+      homepage: meta.homepage,
+      categories: meta.categories,
+    });
   }
 
   apps.sort((left, right) => (left.id < right.id ? -1 : left.id > right.id ? 1 : 0));
   validateCatalogApps(apps);
-  return { apps, bundles };
+  return { apps, bundles, metadata };
 }
 
 /** Write the catalog, its signature when asked, and the `.xdc` each entry hashes. */
@@ -94,7 +163,7 @@ export function writeCatalog(root = REPO_ROOT, {
   iconBase = OFFICIAL_ICON_BASE,
   githubIcons = false,
 } = {}) {
-  const { apps, bundles } = buildCatalog(root, { iconBase, githubIcons });
+  const { apps, bundles, metadata } = buildCatalog(root, { iconBase, githubIcons });
   const bytes = serializeCatalog(apps);
 
   mkdirSync(distDir, { recursive: true });
@@ -108,13 +177,22 @@ export function writeCatalog(root = REPO_ROOT, {
   // Never leave a signature from an earlier build beside a newer catalog.
   const signaturePath = join(distDir, "catalog.sig");
   rmSync(signaturePath, { force: true });
+  let fingerprint = null;
   if (signKey) {
     const privateKey = readPrivateKey(signKey);
     const signature = signBytes(privateKey, bytes);
     writeFileSync(signaturePath, signatureHex(signature));
+    fingerprint = fingerprintPublicKey(publicKeyHexFromPrivateKey(privateKey));
   }
 
-  return { catalogPath, signaturePath: signKey ? signaturePath : null, apps, bytes };
+  return {
+    catalogPath,
+    signaturePath: signKey ? signaturePath : null,
+    apps,
+    bytes,
+    metadata,
+    fingerprint,
+  };
 }
 
 function parseArgs(argv) {
@@ -156,7 +234,10 @@ function main(argv) {
     githubIcons: args.githubIcons,
   });
   process.stdout.write(`${result.catalogPath}\n`);
-  if (result.signaturePath) process.stdout.write(`${result.signaturePath}\n`);
+  if (result.signaturePath) {
+    process.stdout.write(`${result.signaturePath}\n`);
+    process.stdout.write(`signed with key fingerprint ${result.fingerprint}\n`);
+  }
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {

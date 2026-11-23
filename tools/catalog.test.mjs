@@ -1,9 +1,10 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 
 import assert from "node:assert/strict";
-import { generateKeyPairSync, verify } from "node:crypto";
+import { generateKeyPairSync } from "node:crypto";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -16,6 +17,7 @@ import test from "node:test";
 import {
   buildCatalog,
   OFFICIAL_ICON_BASE,
+  readYappMetadata,
   writeCatalog,
 } from "./catalog.mjs";
 import {
@@ -27,17 +29,24 @@ import {
   validSha256,
   validVersion,
 } from "./catalog-format.mjs";
-import { REPO_ROOT, REPO_URL, sha256Hex } from "./lib.mjs";
+import {
+  fingerprintPublicKey,
+  publicKeyHexFromPrivateKey,
+  REPO_ROOT,
+  REPO_URL,
+  sha256Hex,
+  verifyWithAnyKey,
+} from "./lib.mjs";
 
-function keyPair(directory) {
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
-  const path = join(directory, "throwaway-catalog-key.pem");
+function keyPair(directory, label = "catalog") {
+  const { privateKey } = generateKeyPairSync("ed25519");
+  const path = join(directory, `${label}-throwaway-catalog-key.pem`);
   writeFileSync(path, privateKey.export({ type: "pkcs8", format: "pem" }));
-  return { path, publicKey };
+  return { path, publicKeyHex: publicKeyHexFromPrivateKey(privateKey) };
 }
 
 test("the catalog carries every Yapp with the host's exact field names", () => {
-  const { apps, bundles } = buildCatalog(REPO_ROOT);
+  const { apps, bundles, metadata } = buildCatalog(REPO_ROOT);
   assert.deepEqual(apps.map((app) => app.id), ["checklist", "tictactoe"]);
   for (const app of apps) {
     assert.deepEqual(Object.keys(app), [
@@ -68,6 +77,52 @@ test("the catalog carries every Yapp with the host's exact field names", () => {
   }
   assert.equal(apps[0].name.tr, "Yapılacaklar");
   assert.equal(apps[1].name.tr, "XOX");
+  assert.equal(
+    apps[0].description.en,
+    "A shared checklist everyone in the chat can tick off.",
+  );
+  assert.deepEqual(metadata.get("checklist").categories, ["productivity"]);
+  assert.deepEqual(metadata.get("tictactoe").categories, ["games"]);
+  assert.equal(metadata.get("checklist").author, "Yappers");
+  assert.equal(metadata.get("checklist").homepage, "https://yappers.io/yapps/");
+});
+
+test("the manifest is the single source for catalog metadata and categories", () => {
+  const directory = mkdtempSync(join(tmpdir(), "yappers-metadata-"));
+  try {
+    const yapp = join(directory, "yapps", "demo");
+    mkdirSync(yapp, { recursive: true });
+    writeFileSync(join(yapp, "manifest.toml"), `
+name = "Demo"
+description = "Standard manifest description"
+[yappers]
+description = "Catalog description"
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["tools", "fun"]
+[yappers.l10n.tr]
+name = "Demo TR"
+description = "Açıklama"
+`);
+
+    const meta = readYappMetadata(directory, "demo");
+    assert.equal(meta.name, "Demo");
+    assert.equal(meta.description, "Catalog description");
+    assert.deepEqual(meta.categories, ["tools", "fun"]);
+    assert.equal(meta.l10n.tr.name, "Demo TR");
+
+    writeFileSync(join(yapp, "manifest.toml"), `
+name = "Demo"
+[yappers]
+description = "Catalog description"
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["not-a-category"]
+`);
+    assert.throws(() => readYappMetadata(directory, "demo"), /unknown category/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test("the catalog bytes and every bundle are written together", () => {
@@ -96,18 +151,42 @@ test("the catalog bytes and every bundle are written together", () => {
 test("--sign writes 128 lowercase hex over the exact catalog bytes", () => {
   const directory = mkdtempSync(join(tmpdir(), "yappers-catalog-sign-"));
   try {
-    const { path, publicKey } = keyPair(directory);
+    const { path, publicKeyHex } = keyPair(directory);
     const result = writeCatalog(REPO_ROOT, { distDir: directory, signKey: path });
     const bytes = readFileSync(result.catalogPath);
     const signatureText = readFileSync(result.signaturePath, "utf8");
     assert.match(signatureText, /^[0-9a-f]{128}\n$/);
-
-    const signature = Buffer.from(signatureText.trim(), "hex");
-    assert.equal(verify(null, bytes, publicKey, signature), true);
+    assert.equal(result.fingerprint, fingerprintPublicKey(publicKeyHex));
+    assert.equal(verifyWithAnyKey(bytes, signatureText, [publicKeyHex]), publicKeyHex);
 
     const tampered = Buffer.from(bytes);
     tampered[0] ^= 1;
-    assert.equal(verify(null, tampered, publicKey, signature), false);
+    assert.equal(verifyWithAnyKey(tampered, signatureText, [publicKeyHex]), null);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("a catalog signed by either pinned key verifies, and anything else is refused", () => {
+  const directory = mkdtempSync(join(tmpdir(), "yappers-catalog-two-keys-"));
+  try {
+    const main = keyPair(directory, "main");
+    const backup = keyPair(directory, "backup");
+    const outsider = keyPair(directory, "outsider");
+    const pinned = [main.publicKeyHex, backup.publicKeyHex];
+
+    for (const signer of [main, backup]) {
+      const result = writeCatalog(REPO_ROOT, { distDir: directory, signKey: signer.path });
+      const bytes = readFileSync(result.catalogPath);
+      const signature = readFileSync(result.signaturePath, "utf8");
+      assert.equal(verifyWithAnyKey(bytes, signature, pinned), signer.publicKeyHex);
+      assert.equal(result.fingerprint, fingerprintPublicKey(signer.publicKeyHex));
+      assert.equal(verifyWithAnyKey(bytes, signature, [outsider.publicKeyHex]), null);
+
+      const tampered = Buffer.from(bytes);
+      tampered[tampered.length - 1] ^= 1;
+      assert.equal(verifyWithAnyKey(tampered, signature, pinned), null);
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -123,7 +202,7 @@ test("the GitHub icon mode passes the current format.rs icon allowlist", () => {
     );
   }
 
-  // The default official URL is on yappers.io, which format.rs:33-38 does not
+  // The default official URL is on yappers.io, which format.rs:33-37 does not
   // allow yet. Kept as a test so the mismatch cannot be forgotten.
   assert.throws(
     () => validateCatalogApps(buildCatalog(REPO_ROOT).apps, { iconHosts: FORMAT_RS_ICON_HOSTS }),
