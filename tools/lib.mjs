@@ -214,8 +214,16 @@ function sortValue(value) {
 /** Read a PKCS#8 PEM key, a PKCS#8 DER key or a raw 32-byte Ed25519 seed. */
 export function readPrivateKey(path) {
   const bytes = readFileSync(resolve(path));
+  const text = bytes.toString("utf8");
+  if (text.includes("-----BEGIN")) {
+    try {
+      return createPrivateKey(text);
+    } catch (error) {
+      throw new Error(`cannot read an Ed25519 private key from ${path}: ${error.message}`);
+    }
+  }
   try {
-    return createPrivateKey(bytes);
+    return createPrivateKey({ key: bytes, format: "der", type: "pkcs8" });
   } catch (error) {
     if (bytes.length === 32) {
       return createPrivateKey({

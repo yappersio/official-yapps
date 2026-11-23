@@ -122,6 +122,35 @@ test("an impossible date is refused", () => {
   );
 });
 
+test("a PKCS#8 DER key can sign too", () => {
+  const directory = mkdtempSync(join(tmpdir(), "yappers-release-der-"));
+  try {
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const path = join(directory, "key.der");
+    writeFileSync(path, privateKey.export({ type: "pkcs8", format: "der" }));
+
+    const result = prepareRelease(REPO_ROOT, "checklist", {
+      distDir: directory,
+      signKey: path,
+      published,
+    });
+    const document = JSON.parse(readFileSync(result.updatePath, "utf8"));
+    const unsigned = { ...document };
+    delete unsigned.signature;
+    assert.equal(
+      verify(
+        null,
+        Buffer.from(canonicalJson(unsigned), "utf8"),
+        publicKey,
+        Buffer.from(document.signature, "hex"),
+      ),
+      true,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("a raw 32-byte Ed25519 seed can sign too", () => {
   const directory = mkdtempSync(join(tmpdir(), "yappers-release-raw-"));
   try {
