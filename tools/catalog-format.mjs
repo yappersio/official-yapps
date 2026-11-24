@@ -1,15 +1,16 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// The signed catalog format, mirrored field for field from the Yappers host
-// verifier in `apps/desktop/src-tauri/src/webxdc_catalog/format.rs` in
-// integrate-b17. The bounds and the URL rules below are deliberately strict:
-// the host rejects the whole catalog on one bad entry.
+// The signed catalog format, mirrored from the final Yappers 0.0.2 verifier in
+// `apps/desktop/src-tauri/src/webxdc_catalog/format.rs` in integrate-b17.
+// Unknown top-level fields and unknown app fields are ignored; one invalid app
+// is skipped instead of failing the file.
 
 export const MAX_CATALOG_BYTES = 256 * 1024;
 export const MAX_SIGNATURE_BYTES = 512;
 export const MAX_CATALOG_APPS = 500;
 export const MAX_APP_BYTES = 10 * 1024 * 1024;
 export const MAX_API = 1_000;
+export const MAX_LANGUAGES = 16;
 
 const MAX_ID_BYTES = 64;
 const MAX_NAME_CHARS = 80;
@@ -20,7 +21,7 @@ const MAX_VERSION_BYTES = 32;
 const MAX_URL_BYTES = 2_048;
 const MAX_LICENCE_BYTES = 64;
 
-// format.rs:33-37 allows these GitHub hosts. The official catalog is served
+// format.rs:34-38 allows these GitHub hosts. The official catalog is served
 // from yappers.io, so the planned icon host is included too; see the README.
 export const FORMAT_RS_ICON_HOSTS = new Set([
   "raw.githubusercontent.com",
@@ -46,6 +47,47 @@ export function boundedText(value, maxChars, maxBytes) {
     && [...value].length <= maxChars
     && Buffer.byteLength(value, "utf8") <= maxBytes
     && !CONTROL_CHARACTERS.test(value);
+}
+
+/** format.rs:296-303: 2-35 ASCII bytes, first alphabetic, then alnum or `-`. */
+export function validLanguage(value) {
+  return typeof value === "string"
+    && Buffer.byteLength(value, "utf8") >= 2
+    && Buffer.byteLength(value, "utf8") <= 35
+    && /^[A-Za-z][A-Za-z0-9-]+$/.test(value);
+}
+
+/**
+ * Keep `en` and as many other valid-tag languages as the 16-language cap
+ * allows. Bad tags and extra languages are dropped; a non-string value means
+ * the app itself did not parse and is rejected by the caller.
+ */
+export function sanitizeLocalized(value) {
+  if (!isPlainObject(value)) return null;
+  if (Object.values(value).some((text) => typeof text !== "string")) return null;
+
+  const kept = {};
+  if (Object.hasOwn(value, "en")) kept.en = value.en;
+  for (const [language, text] of Object.entries(value).sort(([left], [right]) => (
+    left < right ? -1 : left > right ? 1 : 0
+  ))) {
+    if (language === "en") continue;
+    if (Object.keys(kept).length >= MAX_LANGUAGES) break;
+    if (validLanguage(language)) kept[language] = text;
+  }
+  return kept;
+}
+
+/** format.rs:285-294: one language map, `en` required, every kept text bounded. */
+export function validLocalized(value, maxChars, maxBytes) {
+  const languages = Object.keys(value);
+  return languages.length >= 1
+    && languages.length <= MAX_LANGUAGES
+    && Object.hasOwn(value, "en")
+    && boundedText(value.en, maxChars, maxBytes)
+    && languages.every((language) => (
+      validLanguage(language) && boundedText(value[language], maxChars, maxBytes)
+    ));
 }
 
 export function validVersion(value) {
@@ -131,45 +173,27 @@ export function validReleaseUrl(value) {
     && segments.slice(4).every((segment) => segment !== "");
 }
 
-function exactKeys(value, keys, label) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error(`${label} must be an object`);
-  }
-  const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
-  if (actual.length !== expected.length || actual.some((key, index) => key !== expected[index])) {
-    throw new Error(`${label} must have exactly these fields: ${keys.join(", ")}`);
-  }
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
 
-function localized(value, label, maxChars, maxBytes) {
-  exactKeys(value, ["en", "tr"], label);
-  if (!boundedText(value.en, maxChars, maxBytes)) {
-    throw new Error(`${label}.en is empty, too long or contains a control character`);
-  }
-  if (!boundedText(value.tr, maxChars, maxBytes)) {
-    throw new Error(`${label}.tr is empty, too long or contains a control character`);
-  }
-}
-
-/** Throw on the first field the host's `validate_app` (format.rs:199-240) refuses. */
+/**
+ * Throw on an app the host's `validate_app` (format.rs:208-243) would skip.
+ * Unknown app fields are allowed; localized maps are sanitized first, so bad
+ * tags and languages beyond the cap disappear while `en` remains required.
+ */
 export function validateCatalogApp(app, { iconHosts = ICON_HOSTS } = {}) {
-  exactKeys(app, [
-    "id",
-    "name",
-    "description",
-    "icon",
-    "version",
-    "url",
-    "sha256",
-    "size",
-    "licence",
-    "source",
-    "minApi",
-  ], "app");
+  if (!isPlainObject(app)) throw new Error("app must be an object");
+  const name = sanitizeLocalized(app.name);
+  const description = sanitizeLocalized(app.description);
+  if (!name || !validLocalized(name, MAX_NAME_CHARS, MAX_NAME_BYTES)) {
+    throw new Error(`${String(app.id)}: name must be a language map with a bounded en`);
+  }
+  if (!description
+    || !validLocalized(description, MAX_DESCRIPTION_CHARS, MAX_DESCRIPTION_BYTES)) {
+    throw new Error(`${String(app.id)}: description must be a language map with a bounded en`);
+  }
   if (!validId(app.id)) throw new Error(`invalid app id: ${JSON.stringify(app.id)}`);
-  localized(app.name, `${app.id}.name`, MAX_NAME_CHARS, MAX_NAME_BYTES);
-  localized(app.description, `${app.id}.description`, MAX_DESCRIPTION_CHARS, MAX_DESCRIPTION_BYTES);
   if (!validIconUrl(app.icon, iconHosts)) {
     throw new Error(`${app.id}: icon is not an allowed https icon URL`);
   }
@@ -191,9 +215,62 @@ export function validateCatalogApp(app, { iconHosts = ICON_HOSTS } = {}) {
   return app;
 }
 
-/** The array-level checks in format.rs:163-175. */
+/**
+ * The host's kept app: sanitize the language maps, drop unknown fields and
+ * validate. Returns null when serde or `validate_app` would skip this app.
+ */
+export function normalizeCatalogApp(app, options) {
+  if (!isPlainObject(app)) return null;
+  const name = sanitizeLocalized(app.name);
+  const description = sanitizeLocalized(app.description);
+  if (!name || !description) return null;
+  const candidate = {
+    id: app.id,
+    name,
+    description,
+    icon: app.icon,
+    version: app.version,
+    url: app.url,
+    sha256: app.sha256,
+    size: app.size,
+    licence: app.licence,
+    source: app.source,
+    minApi: app.minApi,
+  };
+  try {
+    validateCatalogApp(candidate, options);
+  } catch {
+    return null;
+  }
+  return candidate;
+}
+
+/**
+ * Mirror `verify_catalog` after the signature: require the `{ "apps": [] }`
+ * object, cap the array, then keep every valid app and the first of duplicate
+ * ids. Unknown top-level fields are ignored.
+ */
+export function verifyCatalogFile(file, options) {
+  if (!isPlainObject(file) || !Array.isArray(file.apps)) {
+    throw new Error("the catalog must be an object with an apps array");
+  }
+  if (file.apps.length > MAX_CATALOG_APPS) {
+    throw new Error(`the catalog may carry at most ${MAX_CATALOG_APPS} apps`);
+  }
+  const ids = new Set();
+  const kept = [];
+  for (const value of file.apps) {
+    const app = normalizeCatalogApp(value, options);
+    if (!app || ids.has(app.id)) continue;
+    ids.add(app.id);
+    kept.push(app);
+  }
+  return kept;
+}
+
+/** Build-time validation of the generated array; duplicates are a mistake. */
 export function validateCatalogApps(apps, options) {
-  if (!Array.isArray(apps)) throw new Error("the catalog must be a JSON array");
+  if (!Array.isArray(apps)) throw new Error("the catalog apps must be an array");
   if (apps.length > MAX_CATALOG_APPS) {
     throw new Error(`the catalog may carry at most ${MAX_CATALOG_APPS} apps`);
   }
@@ -206,9 +283,9 @@ export function validateCatalogApps(apps, options) {
   return apps;
 }
 
-/** The exact bytes that are signed: pretty JSON plus one trailing newline. */
+/** The exact bytes that are signed: `{ "apps": [...] }` plus one newline. */
 export function serializeCatalog(apps) {
-  const bytes = Buffer.from(`${JSON.stringify(apps, null, 2)}\n`, "utf8");
+  const bytes = Buffer.from(`${JSON.stringify({ apps }, null, 2)}\n`, "utf8");
   if (bytes.length > MAX_CATALOG_BYTES) {
     throw new Error(`the catalog is ${bytes.length} bytes; the host limit is ${MAX_CATALOG_BYTES}`);
   }

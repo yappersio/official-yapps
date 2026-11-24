@@ -73,7 +73,9 @@ description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."
 ```
 
 The manifest is the single source for the catalog's name, description, category and translations.
-Categories are one or more of `games`, `productivity`, `social`, `tools` and `fun`. Each app's
+The catalog requires English and carries every language written under `[yappers.l10n.*]`; the
+host keeps at most 16 languages and drops bad tags. Categories are one or more of `games`,
+`productivity`, `social`, `tools` and `fun`. Each app's
 `CHANGELOG.md` has an `### en` section per released version; other languages are optional and the
 existing Turkish sections are kept. The release tool turns the current version's sections into the
 update document's changelog. The client shows that changelog and the person confirms the update.

@@ -14,9 +14,9 @@ Yapp someone shares in a chat. A new Yapp is accepted only when every rule below
   stay readable in both. Check contrast and focus rings, not only the default theme.
 - **English and Turkish text.** Every user-visible string in the app has an `en` and a `tr`
   version, selected from `navigator.language` and exposed with correct `lang` attributes. The
-  catalog needs English and Turkish names and descriptions, so provide `[yappers.l10n.tr]`.
-  Changelog entries are different: English is required there, and other language sections are
-  optional.
+  catalog requires English and carries any other language you write; `[yappers.l10n.tr]` is
+  welcome and is present for both official Yapps. Changelog entries are different: English is
+  required there, and other language sections are optional.
 - **Tests for its logic.** The update engine and any nontrivial rule need `node --test` coverage,
   including delivery-order convergence where peers can receive updates in different orders. UI code
   should be testable through the small fake DOM/host in `test/` rather than only by hand.
@@ -32,7 +32,7 @@ Yapp someone shares in a chat. A new Yapp is accepted only when every rule below
    `CHANGELOG.md` and the MIT `LICENSE`. Put an MIT header in every source file.
 3. Add the standard manifest keys (`name`, `description`, `version`, `source_code_url`) and the
    `[yappers]` table used by this repository: `min_api`, `version`, `update_url`, `auto_update`,
-   `description`, `author`, `homepage`, `categories`, plus
+   `description`, `author`, `homepage`, `categories`, plus an optional
    `[yappers.l10n.tr]` with a Turkish `name` and `description`. Categories are one or more of
    `games`, `productivity`, `social`, `tools` and `fun`.
 4. Start `CHANGELOG.md` at the manifest version with an `### en` section. Add other languages only

@@ -74,12 +74,13 @@ description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."
 The top-level `name` is the standard webxdc name. `[yappers].description` is the English catalog
 description; `author`, `homepage` and `categories` describe the Yapp everywhere Yappers lists it.
 Categories are one or more of `games`, `productivity`, `social`, `tools` and `fun`. Optional
-`[yappers.l10n.<language>]` tables provide a translated name and description; Turkish is present
-for both official Yapps, and the catalog falls back to English if a translation is absent.
+`[yappers.l10n.<language>]` tables provide a translated name and description. English is required
+in the catalog; other languages are optional, and the catalog carries exactly the languages that
+are written. Turkish is present for both official Yapps.
 
 The manifest is the single source for the catalog's name, description, category and translations.
-The signed catalog format itself has no category field yet, so `catalog.mjs` validates the
-categories and exposes them to its caller without adding a field the host would reject.
+`catalog.mjs` includes the categories in each catalog app. The final host ignores unknown app
+fields, so this extra metadata is forward-compatible rather than a rejection.
 
 `auto_update = true` means the author allows update checks. It does **not** mean an update is
 applied silently: the person still sees the changelog and confirms it.
@@ -189,30 +190,39 @@ to the developer, who pins both in the app; keep the private files offline. The 
 steps are in [docs/signing.md](docs/signing.md). `catalog.mjs --sign` prints the fingerprint of the
 key it used, so it can be checked against the pinned key.
 
-`catalog.json` is a UTF-8 JSON array (at most 500 apps, at most 256 KiB). `catalog.sig` is the raw
-Ed25519 signature over the exact `catalog.json` bytes, written as 128 lowercase hex characters plus
-a newline. The host checks the signature against either pinned key before parsing, then applies the
-bounds below. The pinned keys and the catalog URLs live in the Yappers client, not here.
+`catalog.json` is a UTF-8 JSON object with an `apps` array (at most 500 apps, at most 256 KiB).
+Unknown top-level fields are ignored. `catalog.sig` is the raw Ed25519 signature over the exact
+`catalog.json` bytes, written as 128 lowercase hex characters plus a newline. The host checks the
+signature against either pinned key before parsing. The pinned keys and the catalog URLs live in
+the Yappers client, not here.
+
+Each app is validated on its own. Unknown app fields are ignored (that is how `categories`
+travels), one invalid app is skipped instead of failing the file, and a duplicate id keeps the
+first app. `name` and `description` are language maps: `en` is required, other language tags are
+optional, every language's text obeys that field's bound, and at most 16 languages are kept. A
+bad-tag or extra language is dropped; an overlong text or a missing `en` makes that app invalid.
 
 The field mapping to
 `apps/desktop/src-tauri/src/webxdc_catalog/format.rs` in the Yappers client repository:
 
 | Catalog field | `format.rs` | Rule |
 |---|---|---|
-| `id` | `CatalogApp.id`, `valid_id` at 242-252 | 1-64 bytes, lowercase letters/digits/`.`/`_`/`-`, letter or digit at both ends, unique |
-| `name.en`, `name.tr` | `Localized` at 40-46, bounds at 203-215 | 1-80 characters and at most 240 bytes each, no control characters |
-| `description.en`, `description.tr` | same, bounds at 203-215 | 1-500 characters and at most 2,000 bytes each, no control characters |
-| `icon` | `valid_icon_url` at 298-302, hosts at 33-37 | absolute `https`, no credentials or fragment, host allowlist, path longer than `/` |
-| `version` | `valid_version` at 261-283 | `MAJOR.MINOR.PATCH`, each 1-5 digits, optional `-prerelease` of at most 16 characters |
-| `url` | `valid_release_url` / `release_path` at 310-336 | `github.com/<owner>/<repo>/releases/download/<tag>/<asset>` or `objects.githubusercontent.com/...` |
-| `sha256` | `valid_sha256` at 285-290 | exactly 64 lowercase hex characters |
-| `size` | bounds at 227-229 | 1 to 10,485,760 bytes |
-| `licence` | `valid_licence` at 292-296 | 1-64 printable ASCII bytes, an SPDX expression such as `MIT` |
-| `source` | `valid_source_url` at 304-306 | any `https` URL without credentials |
-| `minApi` | `CatalogApp` camelCase rename at 51, bounds at 236-238 | 1 to 1,000; the catalog parses strictly (`deny_unknown_fields`) |
-| whole array | `verify_catalog` at 149-176 | at most 500 apps, at most 256 KiB, duplicate ids refused |
+| top level | `CatalogFile` at 164-167; max at 168-170 | object with an `apps` array; unknown top-level fields ignored; over 500 apps refuses the file |
+| `id` | `CatalogApp.id` at 54; `valid_id` at 245-255 | 1-64 bytes, lowercase letters/digits/`.`/`_`/`-`, letter or digit at both ends, unique (first duplicate kept) |
+| `name`, `description` | `Localized` at 41-45; `sanitize_localized` at 267-282; `valid_localized` at 285-294; `valid_language` at 296-303; `MAX_LANGUAGES` at 32 | language map, `en` required, at most 16 languages, tags 2-35 ASCII bytes starting with a letter then alphanumerics/`-`; text 1-80/500 characters and at most 240/2,000 bytes per language |
+| `icon` | `valid_icon_url` at 342-346; hosts at 34-38 | absolute `https`, no credentials/fragment, allowed host, path longer than `/` |
+| `version` | `valid_version` at 305-327 | `MAJOR.MINOR.PATCH`, each 1-5 digits, optional `-prerelease` of at most 16 characters |
+| `url` | `valid_release_url` at 354-356; `is_release_asset` at 358-367; `release_path` at 369-380 | `github.com/<owner>/<repo>/releases/download/<tag>/<asset>` or `objects.githubusercontent.com/...` |
+| `sha256` | `valid_sha256` at 329-334 | exactly 64 lowercase hex characters |
+| `size` | bounds at 230-232; `MAX_APP_BYTES` at 20 | 1 to 10,485,760 bytes |
+| `licence` | `valid_licence` at 336-340 | 1-64 printable ASCII bytes, an SPDX expression such as `MIT` |
+| `source` | `valid_source_url` at 348-350 | any `https` URL without credentials |
+| `minApi` | `CatalogApp` camelCase rename at 52; bounds at 239-241 | 1 to 1,000 |
+| `categories` | not a `CatalogApp` field | included by this repo; the host ignores unknown app fields |
+| whole file | `verify_catalog` at 151-186 | signature first, then `{ "apps": [...] }`, at most 500 apps, per-app skip |
+| `catalog.sig` | `decode_signature` at 188-205; `key.rs:12-13`, `29-31` | 128 lowercase hex, raw Ed25519 over the exact catalog bytes; either pinned key |
 
-**Icon host note.** The current `format.rs` icon allowlist (lines 33-37) names only
+**Icon host note.** The current `format.rs` icon allowlist (lines 34-38) names only
 `raw.githubusercontent.com`, `github.com` and `objects.githubusercontent.com`. The release brief for
 this repository points icons at `https://yappers.io/yapps/icons/<id>.png`, so that is the default;
 a client build whose allowlist has not added `yappers.io` will refuse the catalog. Until that host
@@ -228,9 +238,11 @@ npm test
 
 The suite moves the original app tests (convergence, host-verified sender, keyboard/DOM flows and
 the linear-time replay checks) and adds manifest, changelog, release, keygen and catalog tests. The
-signing tests make throwaway Ed25519 keys in temporary directories, sign with a main and a backup
-key, and use a two-key verifier that accepts either one and refuses anything else. No real key
-exists in the repository. Every script can be syntax-checked with `node --check`.
+catalog tests cover the `{ "apps": [...] }` object, extra languages, dropped bad tags, the
+16-language cap, skipped invalid apps and duplicate ids. The signing tests make throwaway Ed25519
+keys in temporary directories, sign with a main and a backup key, and use a two-key verifier that
+accepts either one and refuses anything else. No real key exists in the repository. Every script
+can be syntax-checked with `node --check`.
 
 ## Contributing
 

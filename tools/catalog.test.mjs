@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -22,8 +23,13 @@ import {
 } from "./catalog.mjs";
 import {
   FORMAT_RS_ICON_HOSTS,
+  MAX_LANGUAGES,
+  serializeCatalog,
+  validateCatalogApp,
   validateCatalogApps,
+  verifyCatalogFile,
   validId,
+  validLanguage,
   validLicence,
   validReleaseUrl,
   validSha256,
@@ -45,7 +51,11 @@ function keyPair(directory, label = "catalog") {
   return { path, publicKeyHex: publicKeyHexFromPrivateKey(privateKey) };
 }
 
-test("the catalog carries every Yapp with the host's exact field names", () => {
+function catalogFile(apps) {
+  return { apps };
+}
+
+test("the catalog carries every Yapp with the final field names", () => {
   const { apps, bundles, metadata } = buildCatalog(REPO_ROOT);
   assert.deepEqual(apps.map((app) => app.id), ["checklist", "tictactoe"]);
   for (const app of apps) {
@@ -61,6 +71,7 @@ test("the catalog carries every Yapp with the host's exact field names", () => {
       "licence",
       "source",
       "minApi",
+      "categories",
     ]);
     assert.equal(app.version, "1.0.0");
     assert.equal(app.minApi, 1);
@@ -74,12 +85,17 @@ test("the catalog carries every Yapp with the host's exact field names", () => {
     const xdc = bundles.get(app.id);
     assert.equal(app.size, xdc.length);
     assert.equal(app.sha256, sha256Hex(xdc));
+    assert.deepEqual(app.categories, metadata.get(app.id).categories);
   }
   assert.equal(apps[0].name.tr, "Yapılacaklar");
   assert.equal(apps[1].name.tr, "XOX");
   assert.equal(
     apps[0].description.en,
     "A shared checklist everyone in the chat can tick off.",
+  );
+  assert.equal(
+    apps[1].description.en,
+    "Play tic-tac-toe with a friend, move by move.",
   );
   assert.deepEqual(metadata.get("checklist").categories, ["productivity"]);
   assert.deepEqual(metadata.get("tictactoe").categories, ["games"]);
@@ -125,7 +141,34 @@ categories = ["not-a-category"]
   }
 });
 
-test("the catalog bytes and every bundle are written together", () => {
+test("the catalog language maps contain exactly the manifest languages", () => {
+  const directory = mkdtempSync(join(tmpdir(), "yappers-extra-language-"));
+  try {
+    const source = join(REPO_ROOT, "yapps", "checklist");
+    const target = join(directory, "yapps", "checklist");
+    cpSync(source, target, { recursive: true });
+    const manifestPath = join(target, "manifest.toml");
+    const manifest = readFileSync(manifestPath, "utf8");
+    const withoutTurkish = manifest.split("[yappers.l10n.tr]")[0].trimEnd();
+    writeFileSync(manifestPath, `${withoutTurkish}
+
+[yappers.l10n.de]
+name = "Checkliste"
+description = "Eine gemeinsame Liste."
+`);
+    const { apps } = buildCatalog(directory);
+    assert.deepEqual(Object.keys(apps[0].name), ["en", "de"]);
+    assert.deepEqual(Object.keys(apps[0].description), ["en", "de"]);
+    assert.equal(apps[0].name.en, "Checklist");
+    assert.equal(apps[0].name.de, "Checkliste");
+    assert.equal(apps[0].description.de, "Eine gemeinsame Liste.");
+    assert.equal("tr" in apps[0].name, false, "no English fallback is invented");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("the catalog file is the { apps } object and every bundle is written", () => {
   const directory = mkdtempSync(join(tmpdir(), "yappers-catalog-"));
   try {
     const result = writeCatalog(REPO_ROOT, { distDir: directory });
@@ -134,11 +177,16 @@ test("the catalog bytes and every bundle are written together", () => {
     assert.equal(existsSync(join(directory, "catalog.sig")), false);
 
     const bytes = readFileSync(result.catalogPath);
-    const apps = JSON.parse(bytes.toString("utf8"));
-    validateCatalogApps(apps);
-    assert.equal(Buffer.from(`${JSON.stringify(apps, null, 2)}\n`, "utf8").equals(bytes), true);
+    const file = JSON.parse(bytes.toString("utf8"));
+    assert.deepEqual(Object.keys(file), ["apps"]);
+    validateCatalogApps(file.apps);
+    assert.equal(serializeCatalog(file.apps).equals(bytes), true);
 
-    for (const app of apps) {
+    const verified = verifyCatalogFile(file);
+    assert.deepEqual(verified.map((app) => app.id), ["checklist", "tictactoe"]);
+    assert.equal("categories" in verified[0], false, "the host drops unknown app fields");
+
+    for (const app of file.apps) {
       const xdc = readFileSync(join(directory, `${app.id}.xdc`));
       assert.equal(xdc.length, app.size);
       assert.equal(sha256Hex(xdc), app.sha256);
@@ -192,6 +240,76 @@ test("a catalog signed by either pinned key verifies, and anything else is refus
   }
 });
 
+test("the final verifier keeps another language and drops bad tags and unknown fields", () => {
+  const base = buildCatalog(REPO_ROOT).apps[0];
+  const withGerman = structuredClone(base);
+  withGerman.name.de = "Checkliste";
+  withGerman.description.de = "Eine gemeinsame Liste.";
+
+  const verified = verifyCatalogFile({
+    apps: [withGerman],
+    later: { permissions: ["net"] },
+  });
+  assert.equal(verified.length, 1);
+  assert.equal(verified[0].name.de, "Checkliste");
+  assert.equal(verified[0].name.en, "Checklist");
+  assert.equal("categories" in verified[0], false);
+
+  const withBadTag = structuredClone(base);
+  withBadTag.name["bad tag!"] = "Bad";
+  const badTag = verifyCatalogFile(catalogFile([withBadTag]));
+  assert.equal(badTag.length, 1);
+  assert.equal("bad tag!" in badTag[0].name, false);
+  assert.equal(badTag[0].name.tr, "Yapılacaklar");
+});
+
+test("one invalid app is skipped, while the valid apps stay", () => {
+  const good = buildCatalog(REPO_ROOT).apps[0];
+  const missingEnglish = structuredClone(good);
+  missingEnglish.id = "missing.english";
+  delete missingEnglish.name.en;
+  const overlongOptional = structuredClone(good);
+  overlongOptional.id = "overlong.optional";
+  overlongOptional.name.tr = "a".repeat(81);
+  const missingVersion = structuredClone(good);
+  missingVersion.id = "missing.version";
+  delete missingVersion.version;
+
+  const verified = verifyCatalogFile(catalogFile([
+    missingEnglish,
+    overlongOptional,
+    missingVersion,
+    good,
+    structuredClone(good),
+  ]));
+  assert.deepEqual(verified.map((app) => app.id), [good.id]);
+});
+
+test("the verifier requires the apps object and caps the app count", () => {
+  const base = buildCatalog(REPO_ROOT).apps[0];
+  assert.throws(() => verifyCatalogFile([base]), /object with an apps array/);
+  assert.throws(() => verifyCatalogFile({}), /object with an apps array/);
+  assert.throws(
+    () => verifyCatalogFile({ apps: Array(501).fill(base) }),
+    /at most 500 apps/,
+  );
+});
+
+test("the language map keeps English plus at most fifteen other languages", () => {
+  const base = buildCatalog(REPO_ROOT).apps[0];
+  const many = structuredClone(base);
+  for (let index = 0; index < 20; index += 1) {
+    many.name[`l${String(index).padStart(2, "0")}`] = `Name ${index}`;
+  }
+  const [kept] = verifyCatalogFile(catalogFile([many]));
+  assert.equal(Object.keys(kept.name).length, MAX_LANGUAGES);
+  assert.equal(kept.name.en, "Checklist");
+  assert.deepEqual(
+    Object.keys(kept.name).slice(1),
+    Array.from({ length: MAX_LANGUAGES - 1 }, (_, index) => `l${String(index).padStart(2, "0")}`),
+  );
+});
+
 test("the GitHub icon mode passes the current format.rs icon allowlist", () => {
   const { apps } = buildCatalog(REPO_ROOT, { githubIcons: true });
   validateCatalogApps(apps, { iconHosts: FORMAT_RS_ICON_HOSTS });
@@ -202,7 +320,7 @@ test("the GitHub icon mode passes the current format.rs icon allowlist", () => {
     );
   }
 
-  // The default official URL is on yappers.io, which format.rs:33-37 does not
+  // The default official URL is on yappers.io, which format.rs:34-38 does not
   // allow yet. Kept as a test so the mismatch cannot be forgotten.
   assert.throws(
     () => validateCatalogApps(buildCatalog(REPO_ROOT).apps, { iconHosts: FORMAT_RS_ICON_HOSTS }),
@@ -224,6 +342,12 @@ test("the format bounds from format.rs are enforced", () => {
   assert.equal(validSha256("A".repeat(64)), false);
   assert.equal(validLicence("MIT"), true);
   assert.equal(validLicence("MIT\n"), false);
+  assert.equal(validLanguage("en"), true);
+  assert.equal(validLanguage("pt-BR"), true);
+  assert.equal(validLanguage("e"), false);
+  assert.equal(validLanguage("1en"), false);
+  assert.equal(validLanguage("en!"), false);
+  assert.equal(validLanguage("a".repeat(36)), false);
 
   for (const mutate of [
     (app) => { app.id = "Bad Id"; },
@@ -237,13 +361,16 @@ test("the format bounds from format.rs are enforced", () => {
     (app) => { app.minApi = 0; },
     (app) => { app.url = "https://example.com/checklist.xdc"; },
     (app) => { app.icon = "https://example.com/checklist.png"; },
-    (app) => { app.extra = true; },
+    (app) => { app.name = { tr: "Türkçe" }; },
   ]) {
     const app = structuredClone(base);
     mutate(app);
     assert.throws(() => validateCatalogApps([app]));
   }
 
+  const extra = structuredClone(base);
+  extra.extraField = true;
+  assert.doesNotThrow(() => validateCatalogApp(extra));
   assert.throws(() => validateCatalogApps([base, structuredClone(base)]), /duplicate/);
 });
 

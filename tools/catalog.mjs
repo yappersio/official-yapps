@@ -19,6 +19,7 @@ import {
   serializeCatalog,
   validateCatalogApps,
   validIconUrl,
+  validLanguage,
   validReleaseUrl,
 } from "./catalog-format.mjs";
 import {
@@ -43,9 +44,9 @@ export const CATEGORIES = new Set(["games", "productivity", "social", "tools", "
 const GITHUB_ICON_BASE = "https://raw.githubusercontent.com/yappersio/yappers-official-yapps/main/yapps";
 
 /**
- * Read the `[yappers]` metadata the manifest owns. The signed catalog has no
- * category field today, so categories are validated here and returned for the
- * caller/catalog page rather than serialized into `catalog.json`.
+ * Read the `[yappers]` metadata the manifest owns. Categories are validated
+ * here and written into each catalog app as an extra field; the final 0.0.2
+ * host ignores unknown app fields, so the catalog stays forward-compatible.
  */
 export function readYappMetadata(root, id) {
   const { top, yappers } = readManifest(root, id);
@@ -76,9 +77,10 @@ export function readYappMetadata(root, id) {
       throw new Error(`${id}: [yappers.l10n] must be a table of languages`);
     }
     for (const [language, text] of Object.entries(yappers.l10n)) {
-      if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(language)) {
-        throw new Error(`${id}: invalid language code in [yappers.l10n.${language}]`);
-      }
+      // English comes from the standard top-level name and [yappers].description.
+      if (language === "en") continue;
+      // The catalog verifier drops bad tags, so do not make them fatal here.
+      if (!validLanguage(language)) continue;
       if (!text || typeof text !== "object" || Array.isArray(text)) {
         throw new Error(`${id}: [yappers.l10n.${language}] must be a table`);
       }
@@ -119,9 +121,13 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
   for (const id of listYapps(root)) {
     const { version, minApi } = readYappRelease(root, id);
     const meta = readYappMetadata(root, id);
-    const translated = meta.l10n.tr ?? {};
-    const nameTr = translated.name ?? meta.name;
-    const descriptionTr = translated.description ?? meta.description;
+    const name = { en: meta.name };
+    const description = { en: meta.description };
+    for (const language of Object.keys(meta.l10n).sort()) {
+      if (language === "en") continue;
+      name[language] = meta.l10n[language].name;
+      description[language] = meta.l10n[language].description;
+    }
 
     const directory = join(root, "yapps", id);
     const xdc = buildXdc(directory);
@@ -132,8 +138,8 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
 
     apps.push({
       id,
-      name: { en: meta.name, tr: nameTr },
-      description: { en: meta.description, tr: descriptionTr },
+      name,
+      description,
       icon,
       version,
       url,
@@ -142,6 +148,7 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
       licence: "MIT",
       source: REPO_URL,
       minApi,
+      categories: meta.categories,
     });
     bundles.set(id, xdc);
     metadata.set(id, {
