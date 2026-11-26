@@ -13,7 +13,7 @@ import { buildXdc, collectFiles } from "./pack.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
-const apps = ["checklist", "tictactoe"];
+const apps = ["checklist", "tictactoe", "watch-together"];
 
 function readZip(buffer) {
   let end = -1;
@@ -79,6 +79,13 @@ for (const app of apps) {
       assert.deepEqual(entry.bytes, file.data, `${file.name} round-trips`);
     }
     assert.deepEqual(entries.get("icon.png").bytes.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    assert.ok(first.length < 1_048_576, `${app} stays well under 1 MB`);
+    // The sealed view has no internet: no file but the manifest names a URL.
+    for (const file of files) {
+      if (file.name === "manifest.toml" || !/\.(html|js|css|md)$/.test(file.name)) continue;
+      const source = file.data.toString("utf8");
+      assert.equal(/https?:\/\//.test(source), false, `${app}/${file.name} makes no external request`);
+    }
   });
 }
 

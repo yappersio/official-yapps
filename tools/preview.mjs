@@ -17,6 +17,7 @@ const types = {
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".png": "image/png",
+  ".wav": "audio/wav",
   ".toml": "text/plain; charset=utf-8",
   ".json": "application/json; charset=utf-8",
 };

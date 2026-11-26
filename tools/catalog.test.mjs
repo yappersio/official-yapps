@@ -59,7 +59,7 @@ function catalogFile(apps, generation = 1) {
 
 test("the catalog carries every Yapp with the final field names", () => {
   const { apps, bundles, metadata } = buildCatalog(REPO_ROOT);
-  assert.deepEqual(apps.map((app) => app.id), ["checklist", "tictactoe"]);
+  assert.deepEqual(apps.map((app) => app.id), ["checklist", "tictactoe", "watch-together"]);
   for (const app of apps) {
     assert.deepEqual(Object.keys(app), [
       "id",
@@ -183,7 +183,7 @@ test("the catalog file is the { generation, apps } object and every bundle is wr
     assert.equal(serializeCatalog(file.apps, file.generation).equals(bytes), true);
 
     const verified = verifyCatalogFile(file);
-    assert.deepEqual(verified.map((app) => app.id), ["checklist", "tictactoe"]);
+    assert.deepEqual(verified.map((app) => app.id), ["checklist", "tictactoe", "watch-together"]);
     assert.equal("categories" in verified[0], false, "the host drops unknown app fields");
 
     for (const app of file.apps) {
@@ -423,7 +423,7 @@ test("every signing raises the generation, and an older catalog is refused", () 
 
     const replay = JSON.parse(first.bytes.toString("utf8"));
     assert.throws(() => verifyCatalogFile(replay, { minGeneration: 2 }), /older than one already accepted/);
-    assert.equal(verifyCatalogFile(replay, { minGeneration: 1 }).length, 2, "the same generation is a re-fetch");
+    assert.equal(verifyCatalogFile(replay, { minGeneration: 1 }).length, 3, "the same generation is a re-fetch");
     assert.throws(() => verifyCatalogFile({ apps: [] }), /whole-number generation/);
   } finally {
     rmSync(directory, { recursive: true, force: true });

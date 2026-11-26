@@ -22,8 +22,9 @@ yapps/<id>/                 one official Yapp
   manifest.toml             webxdc manifest plus the [yappers] table
   CHANGELOG.md              English per version; other languages optional
   LICENSE                   MIT
-test/                       Yapp tests and the fake two-peer host/DOM
-tools/                      pack, preview, icon, keygen, release and catalog tools
+test/                       Yapp tests and the fake host: N peers with per-peer arrival
+                            order, a test clock and a realtime channel with latency and drops
+tools/                      pack, preview, icon, clip, keygen, release and catalog tools
 docs/signing.md             the maintainer's catalog-signing steps
 dist/                       build output, ignored by git
 .github/workflows/          the tag-driven release workflow
@@ -40,7 +41,7 @@ node tools/make-icons.mjs             # redraw both icons
 
 `preview` serves `yapps/` over a local static server because ES modules do not load from `file://`.
 Without `window.webxdc` an app shows a preview banner and seeded content; it never pretends to be a
-live room. Open `/checklist/` or `/tictactoe/` after starting it.
+live room. Open `/checklist/`, `/tictactoe/` or `/watch-together/` after starting it.
 
 `pack` is a deterministic ZIP writer: the same source bytes produce the same `.xdc`, and the test
 inflates every entry back and compares it with the source.

@@ -183,7 +183,26 @@ function ticTacToeIcon() {
   return encodePng(OUTPUT, OUTPUT, downsample(canvas));
 }
 
+function watchTogetherIcon() {
+  const canvas = new Canvas(SIZE);
+  const purple = [106, 42, 143, 255];
+  const white = [255, 255, 255, 255];
+  const dark = [40, 14, 58, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, purple);
+  canvas.roundRect(76, 118, 360, 240, 28, white);
+  canvas.roundRect(96, 138, 320, 200, 16, dark);
+  // A play triangle, filled row by row.
+  for (let y = 178; y <= 298; y += 1) {
+    const reach = 60 - Math.abs(y - 238);
+    canvas.rect(222, y, Math.max(0, Math.round(reach * 1.6)), 1, white);
+  }
+  canvas.roundRect(176, 378, 160, 18, 9, white);
+  canvas.roundRect(216, 358, 80, 24, 6, white);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
 writeFileSync(join(samples, "checklist", "icon.png"), checklistIcon());
 writeFileSync(join(samples, "tictactoe", "icon.png"), ticTacToeIcon());
+writeFileSync(join(samples, "watch-together", "icon.png"), watchTogetherIcon());
