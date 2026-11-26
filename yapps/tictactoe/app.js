@@ -10,6 +10,7 @@ import {
   createRematch,
   derive,
   displayName,
+  exportState,
   hasVoted,
   initialState,
   reduce,
@@ -36,6 +37,7 @@ const COPY = {
     sendFailed: "That move could not be sent. Try again.",
     preview: "Preview — open this app in Yappers to play with someone.",
     joinLabel: "Join game",
+    opponentHere: "Your opponent has the game open.",
   },
   tr: {
     title: "XOX",
@@ -57,6 +59,7 @@ const COPY = {
     sendFailed: "Bu hamle gönderilemedi. Tekrar dene.",
     preview: "Önizleme — biriyle oynamak için bu uygulamayı Yappers'ta aç.",
     joinLabel: "Oyuna katıl",
+    opponentHere: "Rakibin oyunu açmış.",
   },
 };
 
@@ -84,6 +87,7 @@ const status = document.getElementById("status");
 const legend = document.getElementById("legend");
 const boardNode = document.getElementById("board");
 const rematch = document.getElementById("rematch");
+const presence = document.getElementById("presence");
 
 title.textContent = text.title;
 subtitle.textContent = text.subtitle;
@@ -155,6 +159,12 @@ function render() {
     }),
   );
 
+  const opponent = game.players.find((player) => player.addr !== identity.addr);
+  const here =
+    selfIsPlayer && opponent && Date.now() - (seenAt.get(opponent.addr) ?? 0) < PRESENCE_MS;
+  presence.textContent = here ? text.opponentHere : "";
+  presence.hidden = !here;
+
   const finished = Boolean(game.winner || game.draw);
   rematch.hidden = !finished || game.players.length < 2;
   const voted = hasVoted(state, game.round, identity.addr);
@@ -202,8 +212,54 @@ host.setUpdateListener((update) => {
   scheduleRender();
 });
 
+// A room compacts from what `exportState` hands the host; the first update of
+// a carried room then restores the board (`reduce` reads `update.yappers.carry`).
+try {
+  if (host.yappers && Object.isExtensible(host.yappers)) {
+    host.yappers.exportState = () => exportState(state);
+  }
+} catch (_) {}
+
+// Realtime only says who has the game open. Moves never ride it: without it
+// (a refused join, an old host) the game plays exactly the same.
+const PRESENCE_MS = 12_000;
+const seenAt = new Map();
+function startPresence() {
+  if (!live || typeof host.joinRealtimeChannel !== "function") return;
+  let channel;
+  try {
+    channel = host.joinRealtimeChannel();
+  } catch (_) {
+    return;
+  }
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  channel.setListener((data) => {
+    try {
+      const beat = JSON.parse(decoder.decode(data));
+      if (beat && typeof beat.here === "string" && beat.here.length <= 128) {
+        seenAt.set(beat.here, Date.now());
+        scheduleRender();
+      }
+    } catch (_) {}
+  });
+  const beat = () => {
+    try {
+      channel.send(encoder.encode(JSON.stringify({ here: identity.addr })));
+    } catch (_) {}
+  };
+  Promise.resolve(channel.joined).then(
+    () => {
+      beat();
+      setInterval(beat, PRESENCE_MS / 3);
+    },
+    () => {},
+  );
+}
+
 render();
 setTimeout(joinIfNeeded, 0);
+startPresence();
 
 function previewHost() {
   return {

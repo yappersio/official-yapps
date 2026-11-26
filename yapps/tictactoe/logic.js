@@ -72,11 +72,121 @@ export function initialState() {
     votes: {},
     movesByRound: {},
     votesByRound: {},
+    // A carried start: the round it starts in and its two players.
+    base: null,
   };
+}
+
+const MAX_CARRIED_JOINS = 64;
+
+// What a compacted room starts from (`webxdc.yappers.exportState`): the two
+// players and the current round's moves and votes. Earlier rounds are done.
+export function exportState(state) {
+  const game = derive(state);
+  const round = game.round;
+  const strip = (node) => ({
+    op: node.op,
+    at: node.at,
+    sequence: node.sequence,
+    by: node.by,
+    byName: node.byName,
+  });
+  return {
+    v: VERSION,
+    kind: "carry",
+    round,
+    players: game.players.map((player) => ({ ...player })),
+    joins: Object.values(state.joins).slice(0, MAX_CARRIED_JOINS).map(strip),
+    moves: Object.values(state.movesByRound[round] ?? {}).map((move) => ({
+      ...strip(move),
+      prev: move.prev,
+      cell: move.cell,
+      round: move.round,
+      roster: [...move.roster],
+    })),
+    votes: Object.values(state.votesByRound[round] ?? {}).map((vote) => ({
+      ...strip(vote),
+      round: vote.round,
+    })),
+  };
+}
+
+function validCarriedNode(node) {
+  return (
+    node &&
+    typeof node === "object" &&
+    typeof node.op === "string" &&
+    node.op.length > 0 &&
+    node.op.length <= 128 &&
+    typeof node.by === "string" &&
+    node.by.length > 0 &&
+    node.by.length <= 128
+  );
+}
+
+// A carried state is the first update of a room that started from one; the
+// host marks it (`update.yappers.carry`). Only that update may set the base.
+function loadCarry(state, carried) {
+  if (state.base || !carried || carried.kind !== "carry") return state;
+  const round = Number.isInteger(carried.round) && carried.round >= 0 ? carried.round : 0;
+  const players = Array.isArray(carried.players)
+    ? carried.players
+        .filter((player) => player && typeof player.addr === "string" && player.addr)
+        .slice(0, 2)
+        .map((player) => ({
+          addr: player.addr.slice(0, 128),
+          name: stringOrEmpty(player.name).slice(0, 80),
+          join: stringOrEmpty(player.join).slice(0, 128),
+        }))
+    : [];
+  state.base = { round: Math.min(round, MAX_ROUND), players };
+  for (const join of Array.isArray(carried.joins) ? carried.joins.slice(0, MAX_CARRIED_JOINS) : []) {
+    if (validCarriedNode(join) && !state.joins[join.op]) {
+      state.joins[join.op] = {
+        op: join.op,
+        at: numberOrZero(join.at),
+        sequence: numberOrZero(join.sequence),
+        by: join.by,
+        byName: stringOrEmpty(join.byName).slice(0, 80),
+      };
+    }
+  }
+  for (const move of Array.isArray(carried.moves) ? carried.moves.slice(0, 9) : []) {
+    if (!validCarriedNode(move) || state.moves[move.op]) continue;
+    if (!Number.isInteger(move.cell) || move.cell < 0 || move.cell > 8) continue;
+    const node = {
+      op: move.op,
+      at: numberOrZero(move.at),
+      sequence: numberOrZero(move.sequence),
+      by: move.by,
+      byName: stringOrEmpty(move.byName).slice(0, 80),
+      prev: previous(move.prev),
+      cell: move.cell,
+      round: state.base.round,
+      roster: [],
+    };
+    state.moves[node.op] = node;
+    (state.movesByRound[node.round] ??= {})[node.op] = node;
+  }
+  for (const vote of Array.isArray(carried.votes) ? carried.votes.slice(0, 64) : []) {
+    if (!validCarriedNode(vote) || state.votes[vote.op]) continue;
+    const node = {
+      op: vote.op,
+      at: numberOrZero(vote.at),
+      sequence: numberOrZero(vote.sequence),
+      by: vote.by,
+      byName: stringOrEmpty(vote.byName).slice(0, 80),
+      round: state.base.round,
+    };
+    state.votes[node.op] = node;
+    (state.votesByRound[node.round] ??= {})[node.op] = node;
+  }
+  return state;
 }
 
 export function reduce(state, update) {
   const payload = update?.payload ?? update;
+  if (update?.yappers?.carry === true) return loadCarry(state, payload);
   if (!payload || payload.v !== VERSION) return state;
   const sender = updateSender(update);
   if (!sender.addr) return state;
@@ -221,9 +331,10 @@ function validChain(moves, players) {
 }
 
 function currentRound(state, players) {
-  if (players.length < 2) return 0;
+  const start = state.base?.round ?? 0;
+  if (players.length < 2) return start;
   const playerSet = new Set(players.map((player) => player.addr));
-  let round = 0;
+  let round = start;
   while (round < MAX_ROUND) {
     const bucket = state.votesByRound[round];
     if (!bucket) return round;
@@ -262,8 +373,9 @@ export function displayName(name, addr) {
 }
 
 export function derive(state) {
-  const candidates = candidatesOf(state);
-  const players = frozenPlayers(state, candidates);
+  const carried = state.base?.players ?? [];
+  const players =
+    carried.length === 2 ? carried : frozenPlayers(state, candidatesOf(state));
   const round = currentRound(state, players);
   const byPlayer = new Set(players.map((player) => player.addr));
   const moves = validChain(

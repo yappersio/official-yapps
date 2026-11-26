@@ -67,6 +67,12 @@ body {
   color: var(--muted);
 }
 
+.presence {
+  margin: 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
 .subtitle {
   font-size: 0.95rem;
   margin: 0.25rem 0 1rem;

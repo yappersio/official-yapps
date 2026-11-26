@@ -388,3 +388,146 @@ test("the app keeps an earlier join that arrives after a newer move from the sam
   assert.match(nodeText(app.document.getElementById("legend")), /Ada/);
   app.restore();
 });
+
+// Lane 7: three peers on one network, the carry, and hostile input.
+
+import { exportState } from "../yapps/tictactoe/logic.js";
+import { Network } from "./host.mjs";
+
+function threePeers() {
+  const network = new Network();
+  const peers = [ada, emre, zoe].map((person) => {
+    const peer = network.peer(person.addr, person.name);
+    peer.state = initialState();
+    peer.setUpdateListener((update) => {
+      peer.state = reduce(peer.state, update);
+    });
+    return peer;
+  });
+  return { network, peers };
+}
+
+function sendAs(network, peer, payload) {
+  if (payload) peer.sendUpdate(payload);
+  return payload;
+}
+
+test("a_third_persons_move_is_ignored_everywhere", () => {
+  const { network, peers } = threePeers();
+  const [a, e, z] = peers;
+  sendAs(network, a, createJoin(ada, 1_000));
+  sendAs(network, e, createJoin(emre, 1_001));
+  network.deliverAll();
+  sendAs(network, a, createMove(derive(a.state), 4, ada, 2_000));
+  network.deliverAll();
+  // Zoe joins late and forges a move as if it were her turn, naming the head.
+  sendAs(network, z, createJoin(zoe, 2_500));
+  const game = derive(z.state);
+  sendAs(network, z, {
+    v: 1,
+    kind: "move",
+    round: game.round,
+    prev: game.head,
+    cell: 0,
+    roster: game.players.map((player) => player.join),
+    by: zoe.addr,
+    byName: "Zoe",
+    at: 2_600,
+    op: "zoe-forged",
+  });
+  // Out of turn: Ada moves again before Emre.
+  sendAs(network, a, {
+    ...createMove({ ...derive(a.state), nextAddr: ada.addr }, 8, ada, 2_700),
+  });
+  network.deliver(a);
+  network.deliver(e, "reverse");
+  network.deliver(z, (pending) => [...pending].sort(() => 0).reverse());
+  for (const peer of peers) {
+    const board = derive(peer.state).board;
+    assert.deepEqual(board, [null, null, null, null, "X", null, null, null, null], peer.selfAddr);
+    assert.equal(derive(peer.state).nextAddr, emre.addr);
+  }
+});
+
+test("two_devices_with_opposite_arrival_order_show_the_same_board", () => {
+  const network = new Network();
+  const players = [ada, emre].map((person) => {
+    const peer = network.peer(person.addr, person.name);
+    peer.state = initialState();
+    return { peer, person };
+  });
+  const [first, second] = players;
+  first.peer.sendUpdate(createJoin(ada, 1_000));
+  second.peer.sendUpdate(createJoin(emre, 1_001));
+  // Both play the whole game from the log in log order, as the authors did.
+  let state = initialState();
+  for (const entry of network.log) {
+    state = reduce(state, makeUpdate(entry.payload, entry.from, entry.sequence));
+  }
+  for (const [person, cell] of [
+    [ada, 0],
+    [emre, 3],
+    [ada, 1],
+    [emre, 4],
+    [ada, 8],
+    [emre, 5],
+  ]) {
+    const move = createMove(derive(state), cell, person, 2_000 + cell);
+    assert.ok(move);
+    (person === ada ? first : second).peer.sendUpdate(move);
+    state = reduce(state, makeUpdate(move, person, 0));
+  }
+  const left = new Network();
+  left.log = network.log;
+  const watchers = [left.peer("w1", "W1"), left.peer("w2", "W2")];
+  for (const watcher of watchers) {
+    watcher.state = initialState();
+    watcher.setUpdateListener((update) => {
+      watcher.state = reduce(watcher.state, update);
+    });
+  }
+  left.deliver(watchers[0]);
+  left.deliver(watchers[1], "reverse");
+  assert.deepEqual(derive(watchers[0].state).board, derive(watchers[1].state).board);
+  assert.equal(derive(watchers[0].state).winner, "O");
+  assert.deepEqual(derive(watchers[0].state), derive(state));
+});
+
+test("a_carry_restores_the_board", () => {
+  const { state } = (() => {
+    const { state: joinedState } = joined();
+    let current = joinedState;
+    for (const [person, cell] of [
+      [ada, 4],
+      [emre, 0],
+      [ada, 8],
+    ]) {
+      current = deliver(current, createMove(derive(current), cell, person, 3_000 + cell), person);
+    }
+    return { state: current };
+  })();
+  const carried = exportState(state);
+  assert.ok(JSON.stringify(carried).length < 16_000, "a carry fits one update");
+  const fresh = reduce(initialState(), makeUpdate(carried, ada, 1, [], { carry: true }));
+  const before = derive(state);
+  const after = derive(fresh);
+  assert.deepEqual(after.board, before.board);
+  assert.deepEqual(after.players, before.players);
+  assert.equal(after.nextAddr, emre.addr);
+  // Play goes on from the carried board.
+  const next = createMove(after, 2, emre, 4_000);
+  assert.ok(next);
+  const continued = derive(reduce(fresh, makeUpdate(next, emre, 2)));
+  assert.equal(continued.board[2], "O");
+  // A carry without the host's mark is just a payload, and changes nothing.
+  assert.deepEqual(derive(reduce(initialState(), makeUpdate(carried, zoe, 1))).board, Array(9).fill(null));
+});
+
+test("hostile payloads never throw out of the reducer", () => {
+  let state = joined().state;
+  for (const payload of [null, 7, "x", [], { v: 1 }, { v: 1, kind: "move", op: "a".repeat(16_000) }]) {
+    state = reduce(state, makeUpdate(payload, zoe, 1));
+  }
+  state = reduce(state, makeUpdate({ kind: "carry", round: "x", players: 5 }, zoe, 2, [], { carry: true }));
+  assert.equal(derive(state).players.length, 2);
+});
