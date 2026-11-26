@@ -147,9 +147,27 @@ async function sha256(buffer) {
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// A film can be gigabytes: reading it whole to hash it would hold it all in memory. Past
+// `WHOLE_HASH_BYTES` the fingerprint is the SHA-256 of its size and three 4 MB samples (start,
+// middle, end), read with `slice`, so two people holding the same file still see the same
+// short hash.
+const WHOLE_HASH_BYTES = 64 * 1024 * 1024;
+const SAMPLE_BYTES = 4 * 1024 * 1024;
+
+async function fingerprint(blob) {
+  if (blob.size <= WHOLE_HASH_BYTES) return sha256(await blob.arrayBuffer());
+  const middle = Math.floor(blob.size / 2 - SAMPLE_BYTES / 2);
+  const parts = [
+    new TextEncoder().encode(String(blob.size)),
+    blob.slice(0, SAMPLE_BYTES),
+    blob.slice(middle, middle + SAMPLE_BYTES),
+    blob.slice(blob.size - SAMPLE_BYTES),
+  ];
+  return sha256(await new Blob(parts).arrayBuffer());
+}
+
 async function open(blob, name) {
-  const buffer = await blob.arrayBuffer();
-  const media = { name, bytes: buffer.byteLength, hash: await sha256(buffer) };
+  const media = { name, bytes: blob.size, hash: await fingerprint(blob) };
   if (objectUrl) URL.revokeObjectURL(objectUrl);
   objectUrl = URL.createObjectURL(blob);
   video.src = objectUrl;
