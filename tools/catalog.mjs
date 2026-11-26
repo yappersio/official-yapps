@@ -5,24 +5,32 @@
 //
 //   node tools/catalog.mjs
 //   node tools/catalog.mjs --sign /secure/yappers-catalog-main.pem
+//   node tools/catalog.mjs --sign <key> --generation 1767225600
+//
+// Every catalog carries a `generation` the app only accepts rising: a signing
+// takes the current Unix time in seconds, or one more than the last catalog
+// built in `dist/` if that is higher, and `--generation` may name one that is
+// higher still. A build never goes below the catalog already in `dist/`.
 //
 // `catalog.json` is the exact byte string the host verifies; `catalog.sig` is
 // the raw Ed25519 signature over those bytes as 128 lowercase hex characters.
 // A signed build prints the signing key's fingerprint. Signing is a local
 // maintainer step; CI never holds the key.
 
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
   serializeCatalog,
   validateCatalogApps,
+  validGeneration,
   validIconUrl,
   validLanguage,
   validReleaseUrl,
 } from "./catalog-format.mjs";
 import {
+  bundleUrlFor,
   fingerprintPublicKey,
   listYapps,
   publicKeyHexFromPrivateKey,
@@ -41,7 +49,7 @@ import { readYappRelease } from "./release-prepare.mjs";
 
 export const OFFICIAL_ICON_BASE = "https://yappers.io/yapps/icons";
 export const CATEGORIES = new Set(["games", "productivity", "social", "tools", "fun"]);
-const GITHUB_ICON_BASE = "https://raw.githubusercontent.com/yappersio/yappers-official-yapps/main/yapps";
+
 
 /**
  * Read the `[yappers]` metadata the manifest owns. Categories are validated
@@ -103,10 +111,32 @@ export function readYappMetadata(root, id) {
   return { name, description, author, homepage, categories, l10n };
 }
 
-export function iconUrlFor(id, { iconBase = OFFICIAL_ICON_BASE, githubIcons = false } = {}) {
-  return githubIcons
-    ? `${GITHUB_ICON_BASE}/${id}/icon.png`
-    : `${iconBase.replace(/\/+$/, "")}/${id}.png`;
+export function iconUrlFor(id, { iconBase = OFFICIAL_ICON_BASE } = {}) {
+  return `${iconBase.replace(/\/+$/, "")}/${id}.png`;
+}
+
+/** The generation the last build left in `dist/catalog.json`, or 0. */
+export function previousGeneration(distDir) {
+  try {
+    const value = JSON.parse(readFileSync(join(distDir, "catalog.json"), "utf8")).generation;
+    return validGeneration(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * The generation of the next catalog: never below the previous one plus one, so
+ * every signing raises it; the Unix time in seconds keeps it rising across
+ * maintainers' machines; an explicit value must be higher than both.
+ */
+export function nextGeneration(previous, { now = Date.now(), requested = null } = {}) {
+  const floor = Math.max(previous + 1, Math.floor(now / 1000));
+  if (requested === null) return floor;
+  if (!validGeneration(requested) || requested <= previous) {
+    throw new Error(`--generation must be a whole number above the previous catalog's ${previous}`);
+  }
+  return requested;
 }
 
 /**
@@ -131,7 +161,7 @@ export function buildCatalog(root = REPO_ROOT, options = {}) {
 
     const directory = join(root, "yapps", id);
     const xdc = buildXdc(directory);
-    const url = `${REPO_URL}/releases/download/${id}-v${version}/${id}.xdc`;
+    const url = bundleUrlFor(id, options);
     const icon = iconUrlFor(id, options);
     if (!validReleaseUrl(url)) throw new Error(`${id}: the download URL would not pass the host`);
     if (!validIconUrl(icon)) throw new Error(`${id}: the icon URL would not pass the host: ${icon}`);
@@ -168,10 +198,12 @@ export function writeCatalog(root = REPO_ROOT, {
   distDir = join(root, "dist"),
   signKey = null,
   iconBase = OFFICIAL_ICON_BASE,
-  githubIcons = false,
+  generation = null,
+  now = Date.now(),
 } = {}) {
-  const { apps, bundles, metadata } = buildCatalog(root, { iconBase, githubIcons });
-  const bytes = serializeCatalog(apps);
+  const { apps, bundles, metadata } = buildCatalog(root, { iconBase });
+  const nextValue = nextGeneration(previousGeneration(distDir), { now, requested: generation });
+  const bytes = serializeCatalog(apps, nextValue);
 
   mkdirSync(distDir, { recursive: true });
   for (const [id, xdc] of bundles) {
@@ -199,11 +231,12 @@ export function writeCatalog(root = REPO_ROOT, {
     bytes,
     metadata,
     fingerprint,
+    generation: nextValue,
   };
 }
 
 function parseArgs(argv) {
-  const args = { sign: null, iconBase: OFFICIAL_ICON_BASE, githubIcons: false, help: false };
+  const args = { sign: null, iconBase: OFFICIAL_ICON_BASE, generation: null, help: false };
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     const [flag, inline] = arg.includes("=") ? [arg.slice(0, arg.indexOf("=")), arg.slice(arg.indexOf("=") + 1)] : [arg, null];
@@ -218,8 +251,10 @@ function parseArgs(argv) {
       args.sign = value();
     } else if (flag === "--icon-base") {
       args.iconBase = value();
-    } else if (flag === "--github-icons") {
-      args.githubIcons = true;
+    } else if (flag === "--generation") {
+      const text = value();
+      if (!/^[1-9][0-9]*$/.test(text)) throw new Error("--generation needs a whole number");
+      args.generation = Number(text);
     } else if (flag === "--help" || flag === "-h") {
       args.help = true;
     } else {
@@ -232,15 +267,15 @@ function parseArgs(argv) {
 function main(argv) {
   const args = parseArgs(argv);
   if (args.help) {
-    process.stderr.write("usage: node tools/catalog.mjs [--sign <private-key>] [--icon-base <url>] [--github-icons]\n");
+    process.stderr.write("usage: node tools/catalog.mjs [--sign <private-key>] [--icon-base <url>] [--generation <n>]\n");
     return;
   }
   const result = writeCatalog(REPO_ROOT, {
     signKey: args.sign ? resolve(args.sign) : null,
     iconBase: args.iconBase,
-    githubIcons: args.githubIcons,
+    generation: args.generation,
   });
-  process.stdout.write(`${result.catalogPath}\n`);
+  process.stdout.write(`${result.catalogPath} (generation ${result.generation})\n`);
   if (result.signaturePath) {
     process.stdout.write(`${result.signaturePath}\n`);
     process.stdout.write(`signed with key fingerprint ${result.fingerprint}\n`);

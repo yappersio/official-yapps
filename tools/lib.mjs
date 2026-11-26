@@ -10,6 +10,14 @@ import { fileURLToPath } from "node:url";
 
 export const REPO_URL = "https://github.com/yappersio/yappers-official-yapps";
 export const RELEASES_URL = `${REPO_URL}/releases`;
+
+/** The catalog, its icons and its bundles are all served from here (see docs/signing.md). */
+export const OFFICIAL_BUNDLE_BASE = "https://yappers.io/yapps";
+
+/** Where the app downloads a bundle: beside the catalog on yappers.io (`dist/<id>.xdc`). */
+export function bundleUrlFor(id, { bundleBase = OFFICIAL_BUNDLE_BASE } = {}) {
+  return `${bundleBase.replace(/\/+$/, "")}/${id}.xdc`;
+}
 export const UPDATES_LATEST = `${RELEASES_URL}/latest/download`;
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 

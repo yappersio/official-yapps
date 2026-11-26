@@ -17,17 +17,19 @@ import test from "node:test";
 
 import {
   buildCatalog,
+  nextGeneration,
   OFFICIAL_ICON_BASE,
+  previousGeneration,
   readYappMetadata,
   writeCatalog,
 } from "./catalog.mjs";
 import {
-  FORMAT_RS_ICON_HOSTS,
   MAX_LANGUAGES,
   serializeCatalog,
   validateCatalogApp,
   validateCatalogApps,
   verifyCatalogFile,
+  validIconUrl,
   validId,
   validLanguage,
   validLicence,
@@ -51,8 +53,8 @@ function keyPair(directory, label = "catalog") {
   return { path, publicKeyHex: publicKeyHexFromPrivateKey(privateKey) };
 }
 
-function catalogFile(apps) {
-  return { apps };
+function catalogFile(apps, generation = 1) {
+  return { generation, apps };
 }
 
 test("the catalog carries every Yapp with the final field names", () => {
@@ -78,10 +80,7 @@ test("the catalog carries every Yapp with the final field names", () => {
     assert.equal(app.licence, "MIT");
     assert.equal(app.source, REPO_URL);
     assert.equal(app.icon, `${OFFICIAL_ICON_BASE}/${app.id}.png`);
-    assert.equal(
-      app.url,
-      `${REPO_URL}/releases/download/${app.id}-v${app.version}/${app.id}.xdc`,
-    );
+    assert.equal(app.url, `https://yappers.io/yapps/${app.id}.xdc`);
     const xdc = bundles.get(app.id);
     assert.equal(app.size, xdc.length);
     assert.equal(app.sha256, sha256Hex(xdc));
@@ -168,7 +167,7 @@ description = "Eine gemeinsame Liste."
   }
 });
 
-test("the catalog file is the { apps } object and every bundle is written", () => {
+test("the catalog file is the { generation, apps } object and every bundle is written", () => {
   const directory = mkdtempSync(join(tmpdir(), "yappers-catalog-"));
   try {
     const result = writeCatalog(REPO_ROOT, { distDir: directory });
@@ -178,9 +177,10 @@ test("the catalog file is the { apps } object and every bundle is written", () =
 
     const bytes = readFileSync(result.catalogPath);
     const file = JSON.parse(bytes.toString("utf8"));
-    assert.deepEqual(Object.keys(file), ["apps"]);
+    assert.deepEqual(Object.keys(file), ["generation", "apps"]);
+    assert.equal(file.generation, result.generation);
     validateCatalogApps(file.apps);
-    assert.equal(serializeCatalog(file.apps).equals(bytes), true);
+    assert.equal(serializeCatalog(file.apps, file.generation).equals(bytes), true);
 
     const verified = verifyCatalogFile(file);
     assert.deepEqual(verified.map((app) => app.id), ["checklist", "tictactoe"]);
@@ -247,6 +247,7 @@ test("the final verifier keeps another language and drops bad tags and unknown f
   withGerman.description.de = "Eine gemeinsame Liste.";
 
   const verified = verifyCatalogFile({
+    generation: 1,
     apps: [withGerman],
     later: { permissions: ["net"] },
   });
@@ -290,7 +291,7 @@ test("the verifier requires the apps object and caps the app count", () => {
   assert.throws(() => verifyCatalogFile([base]), /object with an apps array/);
   assert.throws(() => verifyCatalogFile({}), /object with an apps array/);
   assert.throws(
-    () => verifyCatalogFile({ apps: Array(501).fill(base) }),
+    () => verifyCatalogFile(catalogFile(Array(501).fill(base))),
     /at most 500 apps/,
   );
 });
@@ -310,22 +311,24 @@ test("the language map keeps English plus at most fifteen other languages", () =
   );
 });
 
-test("the GitHub icon mode passes the current format.rs icon allowlist", () => {
-  const { apps } = buildCatalog(REPO_ROOT, { githubIcons: true });
-  validateCatalogApps(apps, { iconHosts: FORMAT_RS_ICON_HOSTS });
-  for (const app of apps) {
-    assert.match(
-      app.icon,
-      /^https:\/\/raw\.githubusercontent\.com\/yappersio\/yappers-official-yapps\/main\/yapps\/[a-z0-9]+\/icon\.png$/,
-    );
+test("every icon and bundle the catalog names is on yappers.io below /yapps/", () => {
+  for (const app of buildCatalog(REPO_ROOT).apps) {
+    assert.equal(app.icon, `https://yappers.io/yapps/icons/${app.id}.png`);
+    assert.equal(app.url, `https://yappers.io/yapps/${app.id}.xdc`);
   }
-
-  // The default official URL is on yappers.io, which format.rs:34-38 does not
-  // allow yet. Kept as a test so the mismatch cannot be forgotten.
-  assert.throws(
-    () => validateCatalogApps(buildCatalog(REPO_ROOT).apps, { iconHosts: FORMAT_RS_ICON_HOSTS }),
-    /icon is not an allowed/,
-  );
+  for (const valid of ["https://yappers.io/yapps/icons/checklist.png"]) {
+    assert.equal(validIconUrl(valid), true, valid);
+  }
+  for (const refused of [
+    "https://raw.githubusercontent.com/yappersio/yappers-official-yapps/main/icon.png",
+    "https://github.com/o/r/raw/main/icon.png",
+    "https://yappers.io/icons/checklist.png",
+    "https://yappers.io/yapps/",
+    "https://yappers.io/yapps",
+    "https://example.com/yapps/icons/checklist.png",
+  ]) {
+    assert.equal(validIconUrl(refused), false, refused);
+  }
 });
 
 test("the format bounds from format.rs are enforced", () => {
@@ -374,27 +377,55 @@ test("the format bounds from format.rs are enforced", () => {
   assert.throws(() => validateCatalogApps([base, structuredClone(base)]), /duplicate/);
 });
 
-test("only GitHub release assets are accepted as download URLs", () => {
+test("only yappers.io/yapps/ paths are accepted as download URLs, as format.rs", () => {
   for (const valid of [
-    "https://github.com/yappersio/yappers-official-yapps/releases/download/checklist-v1.0.0/checklist.xdc",
-    "https://github.com/o/r/releases/download/v1/app.xdc",
-    "https://objects.githubusercontent.com/github-production-release-asset/app.xdc?X-Amz-Signature=x",
+    "https://yappers.io/yapps/checklist.xdc",
+    "https://yappers.io/yapps/apps/v1/checklist.xdc",
   ]) {
     assert.equal(validReleaseUrl(valid), true, valid);
   }
   for (const refused of [
-    "http://github.com/o/r/releases/download/v1/app.xdc",
+    "https://github.com/yappersio/yappers-official-yapps/releases/download/apps-v1/checklist.xdc",
+    "https://objects.githubusercontent.com/github-production-release-asset/app.xdc",
+    "http://yappers.io/yapps/checklist.xdc",
     "https://example.com/o/r/releases/download/v1/app.xdc",
-    "https://github.com/o/r/releases/latest/app.xdc",
-    "https://github.com/o/r/releases/download/v1",
-    "https://github.com/o/r/releases/download/v1/app.xdc/",
-    "https://user:pass@github.com/o/r/releases/download/v1/app.xdc",
-    "https://github.com:444/o/r/releases/download/v1/app.xdc",
     "https://raw.githubusercontent.com/o/r/main/app.xdc",
-    "https://objects.githubusercontent.com/",
     "file:///C:/app.xdc",
-    "https://github.com/o/r/releases/download/v1/app.xdc#fragment",
+    "https://yappers.io/other/checklist.xdc",
+    "https://yappers.io/yapps",
+    "https://yappers.io/yapps/",
+    "https://yappers.io/yapps/checklist.xdc#fragment",
+    "https://user:pass@yappers.io/yapps/checklist.xdc",
+    "https://yappers.io:444/yapps/checklist.xdc",
   ]) {
     assert.equal(validReleaseUrl(refused), false, refused);
+  }
+});
+
+test("every signing raises the generation, and an older catalog is refused", () => {
+  // The next generation is the Unix time in seconds, or one above the previous if that is higher.
+  assert.equal(nextGeneration(0, { now: 1_767_225_600_000 }), 1_767_225_600);
+  assert.equal(nextGeneration(1_767_225_600, { now: 1_767_225_600_000 }), 1_767_225_601);
+  assert.equal(nextGeneration(5, { now: 0 }), 6);
+  assert.equal(nextGeneration(5, { requested: 9 }), 9);
+  assert.throws(() => nextGeneration(5, { requested: 5 }), /above the previous/);
+  assert.throws(() => nextGeneration(5, { requested: 1.5 }), /above the previous/);
+  assert.throws(() => serializeCatalog([], 0), /generation/);
+
+  const directory = mkdtempSync(join(tmpdir(), "yappers-catalog-generation-"));
+  try {
+    const first = writeCatalog(REPO_ROOT, { distDir: directory, now: 0 });
+    assert.equal(first.generation, 1);
+    assert.equal(previousGeneration(directory), 1);
+    const second = writeCatalog(REPO_ROOT, { distDir: directory, now: 0 });
+    assert.equal(second.generation, 2, "a second build in the same dist rises");
+    assert.throws(() => writeCatalog(REPO_ROOT, { distDir: directory, generation: 2 }), /above the previous/);
+
+    const replay = JSON.parse(first.bytes.toString("utf8"));
+    assert.throws(() => verifyCatalogFile(replay, { minGeneration: 2 }), /older than one already accepted/);
+    assert.equal(verifyCatalogFile(replay, { minGeneration: 1 }).length, 2, "the same generation is a re-fetch");
+    assert.throws(() => verifyCatalogFile({ apps: [] }), /whole-number generation/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
   }
 });

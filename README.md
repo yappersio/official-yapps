@@ -96,7 +96,7 @@ document like this one:
   "id": "checklist",
   "version": "1.0.0",
   "min_api": 1,
-  "url": "https://github.com/yappersio/yappers-official-yapps/releases/download/checklist-v1.0.0/checklist.xdc",
+  "url": "https://yappers.io/yapps/checklist.xdc",
   "sha256": "…64 lowercase hex…",
   "size": 12345,
   "changelog": { "en": "…" },
@@ -207,28 +207,33 @@ The field mapping to
 
 | Catalog field | `format.rs` | Rule |
 |---|---|---|
-| top level | `CatalogFile` at 164-167; max at 168-170 | object with an `apps` array; unknown top-level fields ignored; over 500 apps refuses the file |
+| top level | `CatalogFile` in `verify_catalog` | object with a `generation` and an `apps` array; unknown top-level fields ignored; over 500 apps refuses the file |
+| `generation` | `verify_catalog(.., min_generation)`; the app keeps the highest per account (`state/webxdc_catalog.rs`) | required whole number of at least 1; a catalog below the highest the app accepted is refused whole (replay or downgrade); every signing raises it (see below) |
 | `id` | `CatalogApp.id` at 54; `valid_id` at 245-255 | 1-64 bytes, lowercase letters/digits/`.`/`_`/`-`, letter or digit at both ends, unique (first duplicate kept) |
 | `name`, `description` | `Localized` at 41-45; `sanitize_localized` at 267-282; `valid_localized` at 285-294; `valid_language` at 296-303; `MAX_LANGUAGES` at 32 | language map, `en` required, at most 16 languages, tags 2-35 ASCII bytes starting with a letter then alphanumerics/`-`; text 1-80/500 characters and at most 240/2,000 bytes per language |
-| `icon` | `valid_icon_url` at 342-346; hosts at 34-38 | absolute `https`, no credentials/fragment, allowed host, path longer than `/` |
+| `icon` | `valid_icon_url`; `ASSET_HOSTS`, `yappers_path` | absolute `https` on `yappers.io` at the default port, no credentials/fragment, path below `/yapps/` and longer than it |
 | `version` | `valid_version` at 305-327 | `MAJOR.MINOR.PATCH`, each 1-5 digits, optional `-prerelease` of at most 16 characters |
-| `url` | `valid_release_url` at 354-356; `is_release_asset` at 358-367; `release_path` at 369-380 | `github.com/<owner>/<repo>/releases/download/<tag>/<asset>` or `objects.githubusercontent.com/...` |
+| `url` | `valid_release_url`; `is_release_asset` | the same rule as `icon`: `https://yappers.io/yapps/...`; this repo writes `https://yappers.io/yapps/<id>.xdc`, the `dist/<id>.xdc` it builds |
 | `sha256` | `valid_sha256` at 329-334 | exactly 64 lowercase hex characters |
 | `size` | bounds at 230-232; `MAX_APP_BYTES` at 20 | 1 to 10,485,760 bytes |
 | `licence` | `valid_licence` at 336-340 | 1-64 printable ASCII bytes, an SPDX expression such as `MIT` |
 | `source` | `valid_source_url` at 348-350 | any `https` URL without credentials |
 | `minApi` | `CatalogApp` camelCase rename at 52; bounds at 239-241 | 1 to 1,000 |
 | `categories` | not a `CatalogApp` field | included by this repo; the host ignores unknown app fields |
-| whole file | `verify_catalog` at 151-186 | signature first, then `{ "apps": [...] }`, at most 500 apps, per-app skip |
+| whole file | `verify_catalog` | signature first, then `{ "generation": n, "apps": [...] }`, at most 500 apps, per-app skip |
 | `catalog.sig` | `decode_signature` at 188-205; `key.rs:12-13`, `29-31` | 128 lowercase hex, raw Ed25519 over the exact catalog bytes; either pinned key |
 
-**Icon host note.** The current `format.rs` icon allowlist (lines 34-38) names only
-`raw.githubusercontent.com`, `github.com` and `objects.githubusercontent.com`. The release brief for
-this repository points icons at `https://yappers.io/yapps/icons/<id>.png`, so that is the default;
-a client build whose allowlist has not added `yappers.io` will refuse the catalog. Until that host
-change lands, `npm run catalog -- --github-icons` emits
-`https://raw.githubusercontent.com/yappersio/yappers-official-yapps/main/yapps/<id>/icon.png`,
-which passes today's allowlist. Both forms use the same catalog bytes and signature rules.
+**Hosts.** The app accepts catalog icons and bundles only from `https://yappers.io/yapps/`, the one
+host its privacy notice names, so no third party learns which Yapp a person looks at or downloads.
+Icons are `https://yappers.io/yapps/icons/<id>.png` and bundles `https://yappers.io/yapps/<id>.xdc`;
+upload them with the catalog.
+
+**Generation.** The signed catalog starts with `"generation"`. The app remembers the highest
+generation it accepted for each account and refuses an older catalog, so an old signed pair served
+again (a stale cache, an intercepted request) can never bring back a Yapp that was removed or
+replaced. `npm run catalog` takes the current Unix time in seconds, or one more than the catalog
+already in `dist/` if that is higher, so every signing raises it; `--generation <n>` names a higher
+one explicitly and is refused when it is not above the previous catalog.
 
 ## Tests
 
@@ -238,7 +243,8 @@ npm test
 
 The suite moves the original app tests (convergence, host-verified sender, keyboard/DOM flows and
 the linear-time replay checks) and adds manifest, changelog, release, keygen and catalog tests. The
-catalog tests cover the `{ "apps": [...] }` object, extra languages, dropped bad tags, the
+catalog tests cover the `{ "generation", "apps" }` object, the rising generation and the refused
+replay, the yappers.io-only URLs, extra languages, dropped bad tags, the
 16-language cap, skipped invalid apps and duplicate ids. The signing tests make throwaway Ed25519
 keys in temporary directories, sign with a main and a backup key, and use a two-key verifier that
 accepts either one and refuses anything else. No real key exists in the repository. Every script

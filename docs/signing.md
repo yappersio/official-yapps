@@ -47,10 +47,16 @@ Build and sign with the main key:
 npm run catalog -- --sign /secure/yappers-catalog-main.pem
 ```
 
-The command writes `dist/catalog.json`, `dist/catalog.sig` and prints the fingerprint of the key it
-used. Check that it matches the main key's fingerprint. Upload both files to the site's `/yapps/`
-folder, beside each other, so the catalog is served at `https://yappers.io/yapps/catalog.json` and
-`https://yappers.io/yapps/catalog.sig`.
+The command writes `dist/catalog.json`, `dist/catalog.sig`, every `dist/<id>.xdc`, and prints the
+catalog's generation and the fingerprint of the key it used. Check that it matches the main key's
+fingerprint. Upload the catalog, its signature, the `.xdc` files and the icons (`icons/<id>.png`) to
+the site's `/yapps/` folder, so the catalog is served at `https://yappers.io/yapps/catalog.json` and
+`https://yappers.io/yapps/catalog.sig`: the app takes catalog files from nowhere else.
+
+Every signing raises the catalog's `generation` (the Unix time in seconds, or one more than the
+catalog in `dist/`). The app refuses a catalog older than the newest it has seen, so never upload an
+older build over a newer one: build again instead. Keep `dist/catalog.json` from the last signing
+(or pass `--generation` above the published one) when you sign on another machine.
 
 Do not edit `catalog.json` after signing, and do not upload a signature from an earlier build. If
 you need to change anything, run the command again.

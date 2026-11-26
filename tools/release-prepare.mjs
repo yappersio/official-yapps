@@ -20,6 +20,7 @@ import {
   validVersion,
 } from "./catalog-format.mjs";
 import {
+  bundleUrlFor,
   canonicalJson,
   readChangelog,
   readManifest,
@@ -96,7 +97,7 @@ export function buildUpdateDocument(root, id, { published = today() } = {}) {
     throw new Error(`${id}: the .xdc is ${xdc.length} bytes; the host limit is ${MAX_APP_BYTES}`);
   }
 
-  const url = `${REPO_URL}/releases/download/${id}-v${version}/${id}.xdc`;
+  const url = bundleUrlFor(id);
   if (!validReleaseUrl(url)) throw new Error(`${id}: the release URL would not pass the host: ${url}`);
 
   const changelog = readChangelog(root, id, version);

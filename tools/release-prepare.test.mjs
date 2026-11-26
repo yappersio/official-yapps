@@ -46,7 +46,7 @@ test("the update document has the documented shape and a real hash", () => {
   assert.equal(document.min_api, 1);
   assert.equal(
     document.url,
-    `${REPO_URL}/releases/download/checklist-v1.0.0/checklist.xdc`,
+    "https://yappers.io/yapps/checklist.xdc",
   );
   assert.equal(document.sha256, sha256Hex(xdc));
   assert.equal(document.size, xdc.length);

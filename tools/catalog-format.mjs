@@ -21,17 +21,20 @@ const MAX_VERSION_BYTES = 32;
 const MAX_URL_BYTES = 2_048;
 const MAX_LICENCE_BYTES = 64;
 
-// format.rs:34-38 allows these GitHub hosts. The official catalog is served
-// from yappers.io, so the planned icon host is included too; see the README.
-export const FORMAT_RS_ICON_HOSTS = new Set([
-  "raw.githubusercontent.com",
-  "github.com",
-  "objects.githubusercontent.com",
-]);
+// format.rs `ASSET_HOSTS` and `YAPPERS_APP_PREFIX`: every icon and bundle a
+// catalog names is on yappers.io below /yapps/, the one host the app's
+// privacy notice names (no third party sees which Yapp a person downloads).
 export const OFFICIAL_ICON_HOST = "yappers.io";
-export const ICON_HOSTS = new Set([OFFICIAL_ICON_HOST, ...FORMAT_RS_ICON_HOSTS]);
+export const ICON_HOSTS = new Set([OFFICIAL_ICON_HOST]);
+export const YAPPERS_APP_PREFIX = "/yapps/";
 
-const APP_HOSTS = new Set(["github.com", "objects.githubusercontent.com"]);
+/**
+ * The signed catalog's `generation` (format.rs `verify_catalog`): a required
+ * whole number. The app keeps the highest it accepted per account and refuses
+ * an older catalog, so every signing must raise it. The host reads it as a
+ * u64; JavaScript keeps it exact up to 2^53 - 1.
+ */
+export const MIN_GENERATION = 1;
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f]/;
 
 export function validId(id) {
@@ -145,32 +148,29 @@ function parseHttps(value) {
   return url;
 }
 
+/** format.rs `yappers_path`: below /yapps/, and more than the prefix itself. */
+function yappersPath(url) {
+  return url.pathname.startsWith(YAPPERS_APP_PREFIX) && url.pathname.length > YAPPERS_APP_PREFIX.length;
+}
+
 export function validIconUrl(value, hosts = ICON_HOSTS) {
   const url = parseHttps(value);
-  return Boolean(url)
-    && url.hash === ""
-    && hosts.has(url.hostname)
-    && url.pathname.length > 1;
+  return Boolean(url) && url.hash === "" && hosts.has(url.hostname) && yappersPath(url);
 }
 
 export function validSourceUrl(value) {
   return Boolean(parseHttps(value));
 }
 
+/** format.rs `is_release_asset`: a bundle only from yappers.io below /yapps/. */
 export function validReleaseUrl(value) {
   const url = parseHttps(value);
-  if (!url || url.hash !== "" || !APP_HOSTS.has(url.hostname)) return false;
-  if (url.hostname === "objects.githubusercontent.com") {
-    return url.pathname.length > 1;
-  }
-  const path = url.pathname.startsWith("/") ? url.pathname.slice(1) : url.pathname;
-  const segments = path.split("/");
-  return segments.length >= 6
-    && segments[0] !== ""
-    && segments[1] !== ""
-    && segments[2] === "releases"
-    && segments[3] === "download"
-    && segments.slice(4).every((segment) => segment !== "");
+  return Boolean(url) && url.hash === "" && url.hostname === OFFICIAL_ICON_HOST && yappersPath(url);
+}
+
+/** A generation the host accepts: a whole number of at least 1, exact in JavaScript. */
+export function validGeneration(value) {
+  return Number.isSafeInteger(value) && value >= MIN_GENERATION;
 }
 
 function isPlainObject(value) {
@@ -250,9 +250,17 @@ export function normalizeCatalogApp(app, options) {
  * object, cap the array, then keep every valid app and the first of duplicate
  * ids. Unknown top-level fields are ignored.
  */
-export function verifyCatalogFile(file, options) {
+export function verifyCatalogFile(file, options = {}) {
   if (!isPlainObject(file) || !Array.isArray(file.apps)) {
     throw new Error("the catalog must be an object with an apps array");
+  }
+  // format.rs: the generation is required, and one below the highest this
+  // account accepted is refused whole (a replayed or downgraded catalog).
+  if (!validGeneration(file.generation)) {
+    throw new Error("the catalog must carry a whole-number generation");
+  }
+  if (file.generation < (options.minGeneration ?? 0)) {
+    throw new Error("the catalog is older than one already accepted");
   }
   if (file.apps.length > MAX_CATALOG_APPS) {
     throw new Error(`the catalog may carry at most ${MAX_CATALOG_APPS} apps`);
@@ -283,9 +291,12 @@ export function validateCatalogApps(apps, options) {
   return apps;
 }
 
-/** The exact bytes that are signed: `{ "apps": [...] }` plus one newline. */
-export function serializeCatalog(apps) {
-  const bytes = Buffer.from(`${JSON.stringify({ apps }, null, 2)}\n`, "utf8");
+/** The exact bytes that are signed: `{ "generation": n, "apps": [...] }` plus one newline. */
+export function serializeCatalog(apps, generation) {
+  if (!validGeneration(generation)) {
+    throw new Error(`the catalog generation must be a whole number of at least ${MIN_GENERATION}`);
+  }
+  const bytes = Buffer.from(`${JSON.stringify({ generation, apps }, null, 2)}\n`, "utf8");
   if (bytes.length > MAX_CATALOG_BYTES) {
     throw new Error(`the catalog is ${bytes.length} bytes; the host limit is ${MAX_CATALOG_BYTES}`);
   }
