@@ -5,12 +5,11 @@
 
 import {
   canVote,
-  createVote,
   initialState,
-  markVoted,
   reduce,
   remainingMs,
   results,
+  withChoice,
 } from "./logic.js";
 
 const COPY = {
@@ -72,7 +71,7 @@ function render() {
       const row = element("div", "option");
       const button = element("button", "choice");
       button.type = "button";
-      button.disabled = !playable || option.id === state.localVote;
+      button.disabled = !playable;
       button.setAttribute(
         "aria-label",
         `${COPY.vote} ${option.text}: ${option.count}`
@@ -85,15 +84,19 @@ function render() {
       const track = element("span", "track");
       track.append(bar);
       button.addEventListener("click", () => {
-        if (!playable || state.localVote !== null) return;
-        try {
-          host.sendUpdate(createVote(option.id), `Vote · ${COPY.title}`);
-        } catch (_) {
-          status.textContent = COPY.sendFailed;
+        if (!playable) return;
+        if (!host.host || typeof host.host.call !== "function") {
+          status.textContent = COPY.hostNo;
           return;
         }
-        state = markVoted(state, option.id);
-        render();
+        Promise.resolve(host.host.call("vote", { option: option.id }))
+          .then(() => {
+            state = withChoice(state, option.id);
+            render();
+          })
+          .catch((error) => {
+            status.textContent = COPY.refused(error?.code || "internal");
+          });
       });
       row.append(button, track);
       return row;
@@ -140,6 +143,7 @@ function previewHost() {
     selfAddr: "preview-you",
     selfName: "",
     yappers: { api: 1, context: "dm", canWrite: true, deployer: "preview-bot" },
+    host: { call: () => Promise.resolve({ option: "a" }) },
     sendUpdate() {},
     setUpdateListener() {
       return Promise.resolve();

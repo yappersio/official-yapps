@@ -81,19 +81,11 @@ export function results(state) {
 }
 
 export function canVote(state) {
-  return state.ready && !state.closed && state.localVote === null;
+  return state.ready && !state.closed;
 }
 
-export function createVote(optionId) {
-  return {
-    v: VERSION,
-    type: "vote",
-    kind: "vote",
-    option: String(optionId).slice(0, 32),
-  };
-}
-
-export function markVoted(state, optionId) {
+/// The caller's own choice, learned only from the bot's private answer.
+export function withChoice(state, optionId) {
   return { ...state, localVote: String(optionId).slice(0, 32) };
 }
 
