@@ -201,8 +201,68 @@ function watchTogetherIcon() {
   return encodePng(OUTPUT, OUTPUT, downsample(canvas));
 }
 
+function pollIcon() {
+  const canvas = new Canvas(SIZE);
+  const teal = [31, 111, 116, 255];
+  const white = [255, 255, 255, 255];
+  const mint = [126, 214, 203, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, teal);
+  const bars = [
+    [112, 286, 56, 128],
+    [208, 226, 56, 188],
+    [304, 166, 56, 248],
+  ];
+  for (const [x, y, width, height] of bars) {
+    canvas.roundRect(x, y, width, height, 18, white);
+  }
+  canvas.line(128, 360, 360, 360, 10, mint);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
+function boncukIcon() {
+  const canvas = new Canvas(SIZE);
+  const brown = [108, 58, 28, 255];
+  const cream = [255, 246, 232, 255];
+  const gold = [232, 176, 92, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, brown);
+  for (const [x, y, color] of [
+    [126, 140, cream],
+    [256, 108, gold],
+    [386, 140, cream],
+    [176, 272, gold],
+    [326, 272, cream],
+  ]) {
+    canvas.circle(x, y, 44, 36, color);
+  }
+  canvas.circle(256, 390, 30, 26, cream);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
+function xoxArenaIcon() {
+  const canvas = new Canvas(SIZE);
+  const navy = [24, 34, 64, 255];
+  const white = [255, 255, 255, 255];
+  const orange = [232, 134, 74, 255];
+  const mint = [108, 219, 198, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, navy);
+  const line = 10;
+  canvas.rect(171 - line / 2, 72, line, 368, white);
+  canvas.rect(341 - line / 2, 72, line, 368, white);
+  canvas.rect(72, 171 - line / 2, 368, line, white);
+  canvas.rect(72, 341 - line / 2, 368, line, white);
+  canvas.line(100, 100, 150, 150, 16, orange);
+  canvas.line(150, 100, 100, 150, 16, orange);
+  canvas.circle(256, 256, 34, 16, mint);
+  canvas.line(364, 364, 412, 412, 16, orange);
+  canvas.line(412, 364, 364, 412, 16, orange);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
 writeFileSync(join(samples, "checklist", "icon.png"), checklistIcon());
 writeFileSync(join(samples, "tictactoe", "icon.png"), ticTacToeIcon());
 writeFileSync(join(samples, "watch-together", "icon.png"), watchTogetherIcon());
+writeFileSync(join(samples, "poll", "icon.png"), pollIcon());
+writeFileSync(join(samples, "boncuk", "icon.png"), boncukIcon());
+writeFileSync(join(samples, "xox-arena", "icon.png"), xoxArenaIcon());

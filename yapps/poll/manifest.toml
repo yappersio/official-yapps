@@ -1,0 +1,15 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Poll"
+description = "A bot-counted poll for a chat."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/poll.update.json"
+auto_update = true
+description = "Ask one question and let the bot count everyone's vote."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["tools", "social"]

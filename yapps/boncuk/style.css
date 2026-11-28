@@ -1,0 +1,79 @@
+/* MIT License. Copyright (c) 2026 Yappers contributors. */
+:root {
+  color-scheme: light dark;
+  --bg: #f6f3ee;
+  --surface: #fffdf9;
+  --text: #241d16;
+  --muted: #6d6258;
+  --line: #ddd3c6;
+  --accent: #8a4b1f;
+  --accent-text: #ffffff;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171310;
+    --surface: #221c17;
+    --text: #f3ece4;
+    --muted: #b8aa9b;
+    --line: #3a3028;
+    --accent: #e3a06a;
+    --accent-text: #24160a;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 16px;
+}
+.app { display: grid; gap: 0.75rem; margin: 0 auto; max-width: 460px; }
+.header h1 { font-size: 1.5rem; margin: 0.25rem 0 0; }
+.subtitle, .preview, .last { color: var(--muted); }
+.subtitle { font-size: 0.95rem; margin: 0.25rem 0 0; }
+.preview {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0;
+  padding: 0.65rem 0.8rem;
+}
+.status {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  margin: 0;
+  min-height: 3rem;
+  padding: 0.7rem 0.85rem;
+}
+.last { font-size: 0.9rem; margin: 0; }
+.ledger { margin: 0; padding-left: 1.4rem; }
+.row { font-variant-numeric: tabular-nums; }
+button {
+  border: 0;
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  padding: 0.75rem 1rem;
+  width: 100%;
+}
+.primary { background: var(--accent); color: var(--accent-text); }
+.secondary { background: var(--surface); border: 1px solid var(--line); color: var(--text); }
+button:disabled { cursor: not-allowed; opacity: 0.6; }
+.private {
+  background: var(--surface);
+  border: 1px dashed var(--line);
+  border-radius: var(--radius);
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+}
+:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; }
+}

@@ -1,0 +1,15 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "XOX Arena"
+description = "Tic-tac-toe refereed by the bot that brought it."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/xox-arena.update.json"
+auto_update = true
+description = "Play tic-tac-toe against a friend or the referee bot; the bot owns the board."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["games"]

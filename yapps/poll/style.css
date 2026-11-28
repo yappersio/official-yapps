@@ -1,0 +1,80 @@
+/* MIT License. Copyright (c) 2026 Yappers contributors. */
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --text: #17202a;
+  --muted: #5b6773;
+  --line: #d7dee5;
+  --accent: #1f6f74;
+  --accent-text: #ffffff;
+  --track: #e3e9ef;
+  --radius: 14px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11161b;
+    --surface: #1b232b;
+    --text: #edf2f6;
+    --muted: #a5b2bf;
+    --line: #2e3b47;
+    --accent: #6fd6cb;
+    --accent-text: #0a1220;
+    --track: #28333d;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 16px;
+}
+.app { margin: 0 auto; max-width: 460px; }
+.header h1 { font-size: 1.5rem; margin: 0.25rem 0 0; }
+.subtitle, .preview, .empty { color: var(--muted); }
+.subtitle { font-size: 0.95rem; margin: 0.25rem 0 1rem; }
+.preview {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.8rem;
+}
+.status {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  margin: 0 0 0.75rem;
+  min-height: 3rem;
+  padding: 0.7rem 0.85rem;
+}
+.question { font-size: 1.15rem; margin: 0.5rem 0 0.75rem; }
+.options { display: grid; gap: 0.6rem; }
+.option { display: grid; gap: 0.25rem; }
+.choice {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  justify-content: space-between;
+  padding: 0.7rem 0.85rem;
+  text-align: left;
+  width: 100%;
+}
+.choice:disabled { cursor: default; opacity: 0.7; }
+.choice .count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.track { background: var(--track); border-radius: 999px; height: 6px; overflow: hidden; }
+.bar { background: var(--accent); display: block; height: 100%; width: 0; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; transition: none !important; }
+}

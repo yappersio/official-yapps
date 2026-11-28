@@ -27,11 +27,25 @@ export function makeUpdate(payload, sender, sequence, seen = [], { carry = false
 }
 
 export class FakePeer {
-  constructor(addr, name, { canWrite = true } = {}) {
+  constructor(addr, name, { canWrite = true, deployer = null, host = null } = {}) {
     this.selfAddr = addr;
     this.selfName = name;
     this.canWrite = canWrite;
-    this.yappers = { api: 1, context: "dm", canWrite };
+    this.yappers = {
+      api: 1,
+      context: "dm",
+      canWrite,
+      ...(deployer ? { deployer } : {}),
+    };
+    this.host =
+      host ??
+      {
+        call: () => {
+          const error = new Error("webxdc.host.call refused: host_unavailable");
+          error.code = "host_unavailable";
+          return Promise.reject(error);
+        },
+      };
     this.listeners = [];
     this.sent = [];
     this.sequence = 0;

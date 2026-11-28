@@ -1,0 +1,27 @@
+<!doctype html>
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Boncuk</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1 id="title">Boncuk</h1>
+        <p id="subtitle" class="subtitle"></p>
+      </header>
+      <p id="preview" class="preview" hidden></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p id="last" class="last" hidden></p>
+      <ol id="ledger" class="ledger" hidden></ol>
+      <button id="claim" class="primary" type="button">Claim a bead</button>
+      <button id="show" class="secondary" type="button">Show my balance</button>
+      <p id="private" class="private" role="status" aria-live="polite" hidden></p>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

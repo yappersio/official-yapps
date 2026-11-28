@@ -57,9 +57,17 @@ function catalogFile(apps, generation = 1) {
   return { generation, apps };
 }
 
+const SAMPLE_IDS = ["boncuk", "checklist", "poll", "tictactoe", "watch-together", "xox-arena"];
+
+function checklistApp() {
+  const app = buildCatalog(REPO_ROOT).apps.find((entry) => entry.id === "checklist");
+  assert.ok(app, "checklist is in the catalog");
+  return app;
+}
+
 test("the catalog carries every Yapp with the final field names", () => {
   const { apps, bundles, metadata } = buildCatalog(REPO_ROOT);
-  assert.deepEqual(apps.map((app) => app.id), ["checklist", "tictactoe", "watch-together"]);
+  assert.deepEqual(apps.map((app) => app.id), SAMPLE_IDS);
   for (const app of apps) {
     assert.deepEqual(Object.keys(app), [
       "id",
@@ -86,14 +94,16 @@ test("the catalog carries every Yapp with the final field names", () => {
     assert.equal(app.sha256, sha256Hex(xdc));
     assert.deepEqual(app.categories, metadata.get(app.id).categories);
   }
-  assert.equal(apps[0].name.tr, "Yapılacaklar");
-  assert.equal(apps[1].name.tr, "XOX");
+  const checklist = apps.find((app) => app.id === "checklist");
+  const tictactoe = apps.find((app) => app.id === "tictactoe");
+  assert.equal(checklist.name.tr, "Yapılacaklar");
+  assert.equal(tictactoe.name.tr, "XOX");
   assert.equal(
-    apps[0].description.en,
+    checklist.description.en,
     "A shared checklist everyone in the chat can tick off.",
   );
   assert.equal(
-    apps[1].description.en,
+    tictactoe.description.en,
     "Play tic-tac-toe with a friend, move by move.",
   );
   assert.deepEqual(metadata.get("checklist").categories, ["productivity"]);
@@ -183,7 +193,7 @@ test("the catalog file is the { generation, apps } object and every bundle is wr
     assert.equal(serializeCatalog(file.apps, file.generation).equals(bytes), true);
 
     const verified = verifyCatalogFile(file);
-    assert.deepEqual(verified.map((app) => app.id), ["checklist", "tictactoe", "watch-together"]);
+    assert.deepEqual(verified.map((app) => app.id), SAMPLE_IDS);
     assert.equal("categories" in verified[0], false, "the host drops unknown app fields");
 
     for (const app of file.apps) {
@@ -241,7 +251,7 @@ test("a catalog signed by either pinned key verifies, and anything else is refus
 });
 
 test("the final verifier keeps another language and drops bad tags and unknown fields", () => {
-  const base = buildCatalog(REPO_ROOT).apps[0];
+  const base = checklistApp();
   const withGerman = structuredClone(base);
   withGerman.name.de = "Checkliste";
   withGerman.description.de = "Eine gemeinsame Liste.";
@@ -265,7 +275,7 @@ test("the final verifier keeps another language and drops bad tags and unknown f
 });
 
 test("one invalid app is skipped, while the valid apps stay", () => {
-  const good = buildCatalog(REPO_ROOT).apps[0];
+  const good = checklistApp();
   const missingEnglish = structuredClone(good);
   missingEnglish.id = "missing.english";
   delete missingEnglish.name.en;
@@ -287,7 +297,7 @@ test("one invalid app is skipped, while the valid apps stay", () => {
 });
 
 test("the verifier requires the apps object and caps the app count", () => {
-  const base = buildCatalog(REPO_ROOT).apps[0];
+  const base = checklistApp();
   assert.throws(() => verifyCatalogFile([base]), /object with an apps array/);
   assert.throws(() => verifyCatalogFile({}), /object with an apps array/);
   assert.throws(
@@ -297,7 +307,7 @@ test("the verifier requires the apps object and caps the app count", () => {
 });
 
 test("the language map keeps English plus at most fifteen other languages", () => {
-  const base = buildCatalog(REPO_ROOT).apps[0];
+  const base = checklistApp();
   const many = structuredClone(base);
   for (let index = 0; index < 20; index += 1) {
     many.name[`l${String(index).padStart(2, "0")}`] = `Name ${index}`;
@@ -333,7 +343,7 @@ test("every icon and bundle the catalog names is on yappers.io below /yapps/", (
 
 test("the format bounds from format.rs are enforced", () => {
   const { apps } = buildCatalog(REPO_ROOT);
-  const base = apps[0];
+  const base = apps.find((app) => app.id === "checklist");
 
   assert.equal(validId("checklist"), true);
   assert.equal(validId("Bad Id"), false);
@@ -423,7 +433,7 @@ test("every signing raises the generation, and an older catalog is refused", () 
 
     const replay = JSON.parse(first.bytes.toString("utf8"));
     assert.throws(() => verifyCatalogFile(replay, { minGeneration: 2 }), /older than one already accepted/);
-    assert.equal(verifyCatalogFile(replay, { minGeneration: 1 }).length, 3, "the same generation is a re-fetch");
+    assert.equal(verifyCatalogFile(replay, { minGeneration: 1 }).length, SAMPLE_IDS.length, "the same generation is a re-fetch");
     assert.throws(() => verifyCatalogFile({ apps: [] }), /whole-number generation/);
   } finally {
     rmSync(directory, { recursive: true, force: true });
