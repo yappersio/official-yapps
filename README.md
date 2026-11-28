@@ -36,12 +36,13 @@ dist/                       build output, ignored by git
 npm test                              # every app test and every tool test
 npm run preview                       # http://127.0.0.1:4173/checklist/
 npm run pack -- yapps/checklist       # dist/checklist.xdc
-node tools/make-icons.mjs             # redraw both icons
+node tools/make-icons.mjs             # redraw every icon
 ```
 
 `preview` serves `yapps/` over a local static server because ES modules do not load from `file://`.
 Without `window.webxdc` an app shows a preview banner and seeded content; it never pretends to be a
-live room. Open `/checklist/`, `/tictactoe/` or `/watch-together/` after starting it.
+live room. Open `/checklist/`, `/tictactoe/`, `/watch-together/`, `/poll/`, `/xox-arena/`
+or `/boncuk/` after starting it.
 
 `pack` is a deterministic ZIP writer: the same source bytes produce the same `.xdc`, and the test
 inflates every entry back and compares it with the source.
