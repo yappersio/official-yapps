@@ -42,7 +42,8 @@ test("only the deployer's ledger update changes the ledger", () => {
     { addr: "member", count: 3 },
     { addr: "other", count: 2 },
   ]);
-  assert.deepEqual(createClaim().kind, "claim");
+  assert.equal(createClaim().kind, "claim");
+  assert.equal(createClaim().type, "claim");
   assert.equal(withBalance(applied, { balance: 7 }).balance, 7);
 });
 

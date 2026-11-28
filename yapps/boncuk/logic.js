@@ -81,6 +81,7 @@ export function topBalances(state, limit = 5) {
 export function createClaim() {
   return {
     v: VERSION,
+    type: "claim",
     kind: "claim",
     op: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
   };

@@ -53,7 +53,7 @@ test("only the deployer's poll updates change the state", () => {
 test("a vote is a request, and one local vote marks the page", () => {
   let state = reduce(initialState(), pollUpdate(), BOT);
   assert.equal(canVote(state), true);
-  assert.deepEqual(createVote("b"), { v: 1, kind: "vote", option: "b" });
+  assert.deepEqual(createVote("b"), { v: 1, type: "vote", kind: "vote", option: "b" });
   state = markVoted(state, "b");
   assert.equal(canVote(state), false);
   assert.equal(state.total, 3);
@@ -68,7 +68,7 @@ test("the poll app shows the counts and sends one vote", async () => {
   const firstRow = app.document.getElementById("options").children[0];
   assert.match(nodeText(firstRow), /Pizza/);
   firstRow.children[0].emit("click");
-  assert.deepEqual(host.sent, [{ v: 1, kind: "vote", option: "a" }]);
+  assert.deepEqual(host.sent, [{ v: 1, type: "vote", kind: "vote", option: "a" }]);
   app.flushFrames();
   assert.match(nodeText(app.document.getElementById("status")), /Your vote: Pizza/);
   app.restore();

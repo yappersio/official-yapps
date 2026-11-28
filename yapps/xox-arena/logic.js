@@ -89,7 +89,7 @@ export function markJoined(state) {
 }
 
 export function createJoin() {
-  return { v: VERSION, kind: "join" };
+  return { v: VERSION, type: "join", kind: "join" };
 }
 
 export function createMove(state, cell) {
@@ -97,6 +97,7 @@ export function createMove(state, cell) {
   if (state.result || !state.ready || state.board[cell]) return null;
   return {
     v: VERSION,
+    type: "move",
     kind: "move",
     cell,
     round: state.round,

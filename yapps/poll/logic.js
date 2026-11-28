@@ -87,6 +87,7 @@ export function canVote(state) {
 export function createVote(optionId) {
   return {
     v: VERSION,
+    type: "vote",
     kind: "vote",
     option: String(optionId).slice(0, 32),
   };
