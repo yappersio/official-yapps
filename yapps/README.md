@@ -13,6 +13,17 @@ compatibility tests:
   anti-cheat system: a modified client controls its own updates. The game hands its current round
   to `webxdc.yappers.exportState` and restores it from a carried first update
   (`update.yappers.carry`); realtime only says who has the game open.
+- `chess/` — two-player chess. The first two people to take a side play; everyone else watches.
+  Seat claims, moves, draw offers and acceptances, resignations and rematch votes are operations.
+  Each move names the move it follows, and from every position the first legal move by the side to
+  move (verified sender, then author sequence) is played, so arrival order, duplicates and repaired
+  drops cannot fork the game, and an out-of-turn, illegal or spectator move is skipped by every
+  peer. The rules engine in `logic.js` covers castling, en passant, promotion with a choice, check,
+  checkmate, stalemate and the automatic draws (threefold repetition, fifty moves, insufficient
+  material), and writes the history in SAN. When the deployer publishes a `board` update, a referee
+  bot owns the game instead: members send `join`/`move`/`resign`/`offer`/`accept`/`rematch`
+  requests and only the deployer's newest board (by its own sequence) counts. There is no clock:
+  a shared clock needs time every peer agrees on, which the update stream does not give.
 - `watch-together/` — everyone picks the same local video or audio file (`webxdc.importFiles`) or
   plays the bundled sample clip; play, pause, seek and speed are shared. The durable state rides
   updates (`{ media, playing, position, rate, at }`, sent on load, play, pause, seek and speed
@@ -48,7 +59,8 @@ joins it plays with; a join that arrives later is a spectator.
 
 The apps also honor the Yappers `webxdc.yappers.canWrite` flag: a read-only member gets a read-only
 list or board. `webxdc.yappers.deployer` is the deployer's per-instance keyed address; the
-referee-style apps (`poll`, `xox-arena`, `boncuk`) accept state only from that author.
+referee-style apps (`poll`, `xox-arena`, `boncuk`, and `chess` once its referee has published)
+accept state only from that author.
 `webxdc.host.call(method, params)` asks that deployer bot and resolves with its private result;
 `boncuk` uses it for **Show my balance**.
 
