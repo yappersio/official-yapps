@@ -2,35 +2,49 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #f5f4fb;
-  --surface: #ffffff;
-  --text: #1c1a2b;
-  --muted: #5e5a74;
-  --line: #dcd8ea;
-  --accent: #5b3fd1;
-  --accent-text: #ffffff;
-  --accent-soft: #ece7ff;
-  --danger: #a3332b;
-  --focus: #1565c0;
-  --preview-bg: #ebe6fb;
-  --radius: 12px;
+  /* In Yappers (manifest `[yappers] theme = "app"`) the host's look fills every --yp-* value, so
+     the Yapp looks like the app in every look and follows a look change; elsewhere the Yapp's own
+     colours below apply. */
+  --bg: var(--yp-bg, #f5f4fb);
+  --surface: var(--yp-surface, #ffffff);
+  --field: var(--yp-field, #f5f4fb);
+  --text: var(--yp-text, #1c1a2b);
+  --muted: var(--yp-text-muted, #5e5a74);
+  --line: var(--yp-border, #dcd8ea);
+  --line-strong: var(--yp-border-strong, #c9c3df);
+  --accent: var(--yp-accent, #5b3fd1);
+  --accent-text: var(--yp-on-accent, #ffffff);
+  --accent-soft: var(--yp-accent-soft, #ece7ff);
+  --danger: var(--yp-danger, #a3332b);
+  --focus: var(--yp-focus, #1565c0);
+  --preview-bg: var(--yp-accent-soft, #ebe6fb);
+  --radius: var(--yp-radius-control, 12px);
+  --radius-panel: var(--yp-radius-panel, 12px);
+  --font: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
+  --font-heading: var(--yp-font-heading, var(--font));
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #12111a;
-    --surface: #1d1b29;
-    --text: #efedf8;
-    --muted: #aba6c4;
-    --line: #322f45;
-    --accent: #a08bff;
-    --accent-text: #120d26;
-    --accent-soft: #2b2547;
-    --danger: #ff8a80;
-    --focus: #82b1ff;
-    --preview-bg: #2a2447;
+    --bg: var(--yp-bg, #12111a);
+    --surface: var(--yp-surface, #1d1b29);
+    --field: var(--yp-field, #12111a);
+    --text: var(--yp-text, #efedf8);
+    --muted: var(--yp-text-muted, #aba6c4);
+    --line: var(--yp-border, #322f45);
+    --line-strong: var(--yp-border-strong, #433f5c);
+    --accent: var(--yp-accent, #a08bff);
+    --accent-text: var(--yp-on-accent, #120d26);
+    --accent-soft: var(--yp-accent-soft, #2b2547);
+    --danger: var(--yp-danger, #ff8a80);
+    --focus: var(--yp-focus, #82b1ff);
+    --preview-bg: var(--yp-accent-soft, #2a2447);
   }
 }
+
+/* A themed page follows the host's colour scheme, not the system's. */
+:root[data-yp-scheme="light"] { color-scheme: light; }
+:root[data-yp-scheme="dark"] { color-scheme: dark; }
 
 * {
   box-sizing: border-box;
@@ -45,7 +59,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font);
   font-size: 16px;
   line-height: 1.45;
   padding: 16px;
@@ -54,6 +68,11 @@ body {
 .app {
   margin: 0 auto;
   max-width: 560px;
+}
+
+.header h1,
+.event-title {
+  font-family: var(--font-heading);
 }
 
 .header h1 {
@@ -93,7 +112,7 @@ body {
 .event-form {
   background: var(--surface);
   border: 1px solid var(--line);
-  border-radius: var(--radius);
+  border-radius: var(--radius-panel);
   display: grid;
   gap: 0.6rem;
   padding: 1rem;
@@ -154,7 +173,7 @@ body {
 
 .field input,
 .field textarea {
-  background: var(--bg);
+  background: var(--field);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
@@ -227,7 +246,7 @@ button:disabled {
 .secondary,
 .choice {
   background: transparent;
-  border: 1px solid var(--line);
+  border: 1px solid var(--line-strong);
   color: var(--text);
 }
 

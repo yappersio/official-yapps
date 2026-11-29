@@ -16,5 +16,7 @@ differs), place and description. Members answer going, maybe or can't go.
   cancel. The button is there only in a host with the API, and it asks nothing itself; when the
   permission is off it says where to turn it on.
 - **Export .ics** hands an iCalendar file to the chat's composer with `webxdc.sendToChat`.
+- In Yappers it uses the Yappers theme (`[yappers] theme = "app"`): its colours, fonts and radii
+  are the app's `--yp-*` properties, with its own violet look as the fallback elsewhere.
 - The UI follows `navigator.language`: English, Turkish, German, Spanish, French or Brazilian
   Portuguese.

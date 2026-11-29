@@ -114,6 +114,30 @@ never reaches anyone else. Scheduling the same `id` again replaces it. A refusal
 `title_too_long` (64 characters), `body_too_long` (200), `too_many` (64 waiting per Yapp),
 `rate_limited` or `unavailable`. `events` uses it for **Remind me**.
 
+## The Yappers theme
+
+A Yapp that says `[yappers] theme = "app"` in its manifest looks like Yappers in every look the
+person picks. The host links its kit `yappers-theme.css` before the page's own styles and sets the
+current look on the root as `--yp-*` custom properties (colours, fonts, radii, spacing), again on
+every look change. Use the properties with your own fallbacks so the Yapp still has its own look
+in any other host, or the kit's opt-in classes (`.yp-card`, `.yp-button`, `.yp-button--primary`,
+`.yp-input`, `.yp-select`, `.yp-chip`, `.yp-list`, `.yp-toggle`, `.yp-h1`-`.yp-h3`, ...):
+
+```css
+:root {
+  --accent: var(--yp-accent, #5b3fd1);
+  --surface: var(--yp-surface, #ffffff);
+}
+```
+
+```js
+const yappers = window.webxdc.yappers;
+yappers?.theme;                                     // { look, scheme } or null
+yappers?.onThemeChange?.(({ look, scheme }) => {}); // returns a stop function
+```
+
+A themed Yapp can read which look the person uses. `events` uses the theme.
+
 ## Manifest and updates
 
 Each `manifest.toml` has the standard webxdc keys plus a `[yappers]` table:
