@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// Draw the two Yapp icons without an image dependency. Run it after changing
+// Draw the Yapp icons without an image dependency. Run it after changing
 // a color or shape: node tools/make-icons.mjs
 
 import { deflateSync } from "node:zlib";
@@ -258,6 +258,37 @@ function xoxArenaIcon() {
   return encodePng(OUTPUT, OUTPUT, downsample(canvas));
 }
 
+function chessIcon() {
+  const canvas = new Canvas(SIZE);
+  const walnut = [70, 48, 32, 255];
+  const light = [238, 230, 211, 255];
+  const dark = [138, 111, 82, 255];
+  const white = [255, 255, 255, 255];
+  const ink = [27, 27, 27, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, walnut);
+  // A 4x4 corner of a board.
+  const tile = 96;
+  const origin = 64;
+  for (let row = 0; row < 4; row += 1) {
+    for (let column = 0; column < 4; column += 1) {
+      canvas.rect(origin + column * tile, origin + row * tile, tile, tile, (row + column) % 2 === 0 ? light : dark);
+    }
+  }
+  // A pawn: outlined in ink, filled in white.
+  const pawn = (grow, color) => {
+    canvas.circle(256, 168, (40 + grow) / 2, 40 + grow, color);
+    canvas.roundRect(206 - grow, 214 - grow, 100 + grow * 2, 26 + grow * 2, 12, color);
+    for (let y = 236; y <= 372; y += 1) {
+      const half = 30 + ((y - 236) / 136) * 50 + grow;
+      canvas.rect(256 - half, y, half * 2, 1, color);
+    }
+    canvas.roundRect(160 - grow, 364 - grow, 192 + grow * 2, 44 + grow * 2, 14, color);
+  };
+  pawn(10, ink);
+  pawn(0, white);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
 writeFileSync(join(samples, "checklist", "icon.png"), checklistIcon());
@@ -266,3 +297,4 @@ writeFileSync(join(samples, "watch-together", "icon.png"), watchTogetherIcon());
 writeFileSync(join(samples, "poll", "icon.png"), pollIcon());
 writeFileSync(join(samples, "boncuk", "icon.png"), boncukIcon());
 writeFileSync(join(samples, "xox-arena", "icon.png"), xoxArenaIcon());
+writeFileSync(join(samples, "chess", "icon.png"), chessIcon());

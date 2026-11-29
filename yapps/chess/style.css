@@ -1,0 +1,361 @@
+/* MIT License. Copyright (c) 2026 Yappers contributors. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --text: #17202a;
+  --muted: #5b6773;
+  --line: #d7dee5;
+  --accent: #1f3a6f;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --focus: #1565c0;
+  --preview-bg: #e3e9f4;
+  --light-square: #eee6d3;
+  --dark-square: #8a6f52;
+  --coord-on-light: #6f5940;
+  --coord-on-dark: #f2ead8;
+  --white-piece: #ffffff;
+  --white-edge: #1b1b1b;
+  --black-piece: #161616;
+  --black-edge: #f5f5f5;
+  --last: rgba(232, 196, 70, 0.55);
+  --selected: rgba(46, 125, 214, 0.55);
+  --target: rgba(20, 40, 70, 0.38);
+  --check: rgba(214, 48, 49, 0.75);
+  --radius: 14px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #11161b;
+    --surface: #1b232b;
+    --text: #edf2f6;
+    --muted: #a5b2bf;
+    --line: #2e3b47;
+    --accent: #8fb2ff;
+    --accent-text: #0a1220;
+    --danger: #ff8a80;
+    --focus: #82b1ff;
+    --preview-bg: #1d2a3e;
+    --light-square: #b9a888;
+    --dark-square: #6b5440;
+    --coord-on-light: #4a3a28;
+    --coord-on-dark: #eadfc8;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 12px;
+}
+
+.app {
+  margin: 0 auto;
+  max-width: 560px;
+}
+
+.header h1 {
+  font-size: 1.5rem;
+  margin: 0.25rem 0 0;
+}
+
+.subtitle,
+.preview,
+.seat {
+  color: var(--muted);
+}
+
+.subtitle {
+  font-size: 0.95rem;
+  margin: 0.25rem 0 0.75rem;
+}
+
+.preview {
+  background: var(--preview-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 0.75rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.status {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 600;
+  margin: 0 0 0.5rem;
+  min-height: 3rem;
+  padding: 0.7rem 0.85rem;
+}
+
+.seat {
+  font-size: 0.9rem;
+  margin: 0.35rem 0;
+  overflow-wrap: anywhere;
+}
+
+.board {
+  aspect-ratio: 1;
+  border: 2px solid var(--line);
+  border-radius: 8px;
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  grid-template-rows: repeat(8, 1fr);
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  width: 100%;
+}
+
+.square {
+  align-items: center;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+  display: flex;
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", system-ui, sans-serif;
+  justify-content: center;
+  line-height: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  position: relative;
+}
+
+.square.light {
+  background: var(--light-square);
+}
+
+.square.dark {
+  background: var(--dark-square);
+}
+
+.square.last {
+  box-shadow: inset 0 0 0 100vmax var(--last);
+}
+
+.square.selected {
+  box-shadow: inset 0 0 0 100vmax var(--selected);
+}
+
+.square.check {
+  box-shadow: inset 0 0 0 100vmax var(--check);
+}
+
+.square.target::after {
+  background: var(--target);
+  border-radius: 50%;
+  content: "";
+  height: 28%;
+  position: absolute;
+  width: 28%;
+}
+
+.square.capture::after {
+  border: 4px solid var(--target);
+  border-radius: 50%;
+  content: "";
+  inset: 6%;
+  position: absolute;
+}
+
+.square[aria-disabled="true"] {
+  cursor: default;
+}
+
+.piece {
+  font-size: clamp(1.6rem, 9.6vw, 3.3rem);
+  pointer-events: none;
+  position: relative;
+  z-index: 1;
+}
+
+.pw .piece,
+.promote.pw {
+  color: var(--white-piece);
+  text-shadow:
+    -1px -1px 0 var(--white-edge),
+    1px -1px 0 var(--white-edge),
+    -1px 1px 0 var(--white-edge),
+    1px 1px 0 var(--white-edge);
+}
+
+.pb .piece,
+.promote.pb {
+  color: var(--black-piece);
+  text-shadow:
+    -1px -1px 0 var(--black-edge),
+    1px -1px 0 var(--black-edge),
+    -1px 1px 0 var(--black-edge),
+    1px 1px 0 var(--black-edge);
+}
+
+.coord {
+  font-family: system-ui, sans-serif;
+  font-size: clamp(0.55rem, 2.4vw, 0.75rem);
+  font-weight: 700;
+  pointer-events: none;
+  position: absolute;
+}
+
+.coord.file {
+  bottom: 2px;
+  right: 3px;
+}
+
+.coord.rank {
+  left: 3px;
+  top: 2px;
+}
+
+.light .coord {
+  color: var(--coord-on-light);
+}
+
+.dark .coord {
+  color: var(--coord-on-dark);
+}
+
+.promotion {
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.promotion[hidden] {
+  display: none;
+}
+
+.promotion-label {
+  font-weight: 600;
+}
+
+.promotion-choices {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.promote {
+  background: var(--light-square);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+  font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", system-ui, sans-serif;
+  font-size: 2rem;
+  height: 3rem;
+  line-height: 1;
+  width: 3rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.action {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  cursor: pointer;
+  flex: 1 1 9rem;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.9rem;
+}
+
+.action[hidden] {
+  display: none;
+}
+
+.action.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+.action.danger {
+  color: var(--danger);
+}
+
+.action.danger.armed {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--surface);
+}
+
+.action:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.history {
+  margin-top: 1rem;
+}
+
+.history h2 {
+  font-size: 1rem;
+  margin: 0 0 0.4rem;
+}
+
+.moves {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  column-gap: 1.25rem;
+  columns: 2 9rem;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+  margin: 0;
+  max-height: 14rem;
+  overflow-y: auto;
+  padding: 0.6rem 0.85rem;
+}
+
+.moves .none {
+  color: var(--muted);
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: -3px;
+  z-index: 2;
+}
+
+@media (min-width: 720px) {
+  .piece {
+    font-size: 3.3rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

@@ -1,0 +1,19 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Chess"
+description = "Two-player chess for a chat."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/chess.update.json"
+auto_update = true
+description = "Play chess with a friend in the chat; everyone else can watch."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["games"]
+
+[yappers.l10n.tr]
+name = "Satranç"
+description = "Sohbette bir arkadaşınla satranç oyna; diğerleri izleyebilir."

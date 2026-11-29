@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Chess</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1 id="title">Chess</h1>
+        <p id="subtitle" class="subtitle"></p>
+      </header>
+      <p id="preview" class="preview" hidden></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p id="seat-top" class="seat"></p>
+      <div id="board" class="board" role="group" aria-label="Chess board"></div>
+      <p id="seat-bottom" class="seat"></p>
+      <div id="promotion" class="promotion" role="group" aria-labelledby="promotion-label" hidden>
+        <span id="promotion-label" class="promotion-label"></span>
+        <div id="promotion-choices" class="promotion-choices"></div>
+      </div>
+      <div class="controls">
+        <button id="sit-w" class="action primary" type="button" hidden>Play White</button>
+        <button id="sit-b" class="action primary" type="button" hidden>Play Black</button>
+        <button id="draw" class="action" type="button" hidden>Offer a draw</button>
+        <button id="resign" class="action danger" type="button" hidden>Resign</button>
+        <button id="resign-cancel" class="action" type="button" hidden>Cancel</button>
+        <button id="rematch" class="action primary" type="button" hidden>Rematch</button>
+      </div>
+      <section class="history" aria-labelledby="history-title">
+        <h2 id="history-title">Moves</h2>
+        <ol id="history" class="moves"></ol>
+      </section>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>
