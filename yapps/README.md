@@ -24,6 +24,13 @@ compatibility tests:
   bot owns the game instead: members send `join`/`move`/`resign`/`offer`/`accept`/`rematch`
   requests and only the deployer's newest board (by its own sequence) counts. There is no clock:
   a shared clock needs time every peer agrees on, which the update stream does not give.
+- `events/` — one event per Yapp. The person who sent it organizes: title, date and time (UTC,
+  shown in each reader's time zone), place and description, editable and cancellable by them
+  alone. Members answer going, maybe or can't go; every field and every answer is last-writer-wins
+  among that person's own verified writes, so any arrival order and any late joiner converge. The
+  summary reads "Sat 17:00 · Moda · 12 going". **Export .ics** hands a calendar file to the chat.
+  **Remind me** sets one device-local reminder through `webxdc.notifications` (the manifest asks
+  for `[yappers] permissions = ["notifications"]`); a host without the API shows no button.
 - `watch-together/` — everyone picks the same local video or audio file (`webxdc.importFiles`) or
   plays the bundled sample clip; play, pause, seek and speed are shared. The durable state rides
   updates (`{ media, playing, position, rate, at }`, sent on load, play, pause, seek and speed
@@ -84,6 +91,28 @@ channel.joined?.catch((error) => showOffline(error.reason));
 ```
 
 The persistent state (`sendUpdate`) keeps working whatever the realtime answer is.
+
+## Reminders in a Yappers host
+
+A Yapp that declares `[yappers] permissions = ["notifications"]` gets `webxdc.notifications` in a
+Yappers host that knows the permission; any other host has no such object, so check for it.
+Yappers asks the person once when the Yapp opens, and they can change the answer in App info or
+turn every Yapp's reminders off in Settings.
+
+```js
+const notifications = window.webxdc.notifications; // undefined elsewhere
+notifications.permission;                          // "granted" | "denied" | "prompt" | "off"
+await notifications.schedule({ id: "event-start", at: Date.UTC(2026, 11, 5, 13, 0), title: "Board games", body: "17:00 · Moda" });
+await notifications.cancel("event-start");         // true when it was waiting
+await notifications.list();                        // [{ id, at, title, body }]
+```
+
+A reminder shows on this device only, at `at` (Unix ms, UTC), even when the Yapp is closed; it
+never reaches anyone else. Scheduling the same `id` again replaces it. A refusal rejects with an
+`Error` named `NotificationsError` whose `code` is `not_granted`, `notifications_off`,
+`invalid_id`, `invalid_time`, `in_the_past`, `too_far_ahead` (over a year), `invalid_title`,
+`title_too_long` (64 characters), `body_too_long` (200), `too_many` (64 waiting per Yapp),
+`rate_limited` or `unavailable`. `events` uses it for **Remind me**.
 
 ## Manifest and updates
 

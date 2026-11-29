@@ -1,0 +1,262 @@
+/* MIT License. Copyright (c) 2026 Yappers contributors. */
+
+:root {
+  color-scheme: light dark;
+  --bg: #f5f4fb;
+  --surface: #ffffff;
+  --text: #1c1a2b;
+  --muted: #5e5a74;
+  --line: #dcd8ea;
+  --accent: #5b3fd1;
+  --accent-text: #ffffff;
+  --accent-soft: #ece7ff;
+  --danger: #a3332b;
+  --focus: #1565c0;
+  --preview-bg: #ebe6fb;
+  --radius: 12px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12111a;
+    --surface: #1d1b29;
+    --text: #efedf8;
+    --muted: #aba6c4;
+    --line: #322f45;
+    --accent: #a08bff;
+    --accent-text: #120d26;
+    --accent-soft: #2b2547;
+    --danger: #ff8a80;
+    --focus: #82b1ff;
+    --preview-bg: #2a2447;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
+  padding: 16px;
+}
+
+.app {
+  margin: 0 auto;
+  max-width: 560px;
+}
+
+.header h1 {
+  font-size: 1.5rem;
+  margin: 0.25rem 0 0;
+}
+
+.subtitle,
+.status,
+.meta,
+.empty,
+.preview,
+.nobody {
+  color: var(--muted);
+}
+
+.subtitle {
+  margin: 0.25rem 0 1rem;
+  font-size: 0.95rem;
+}
+
+.preview {
+  background: var(--preview-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 0 0 1rem;
+  padding: 0.65rem 0.8rem;
+}
+
+.status {
+  font-size: 0.9rem;
+  margin: 0.25rem 0 0.75rem;
+  min-height: 1.3em;
+}
+
+.event,
+.event-form {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: grid;
+  gap: 0.6rem;
+  padding: 1rem;
+}
+
+.event.cancelled .event-title,
+.event.cancelled .when {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.event-title {
+  font-size: 1.3rem;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.when {
+  font-weight: 600;
+  margin: 0;
+}
+
+.place,
+.description,
+.meta,
+.badge {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.description {
+  white-space: pre-wrap;
+}
+
+.meta {
+  font-size: 0.85rem;
+}
+
+.badge {
+  background: var(--accent-soft);
+  border-radius: 999px;
+  color: var(--danger);
+  font-size: 0.85rem;
+  font-weight: 600;
+  justify-self: start;
+  padding: 0.2rem 0.7rem;
+}
+
+.field {
+  display: grid;
+  gap: 0.3rem;
+}
+
+.field-label {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field input,
+.field textarea {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+  padding: 0.65rem 0.8rem;
+  resize: vertical;
+}
+
+.rsvp {
+  display: grid;
+  gap: 0.5rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.lists {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 420px) {
+  .lists {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rsvp-list h3 {
+  font-size: 0.85rem;
+  margin: 0 0 0.25rem;
+}
+
+.rsvp-list ul {
+  font-size: 0.9rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rsvp-list li {
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+button {
+  border-radius: var(--radius);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  min-height: 2.5rem;
+  padding: 0.55rem 1rem;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.primary {
+  background: var(--accent);
+  border: 0;
+  color: var(--accent-text);
+}
+
+.secondary,
+.choice {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--text);
+}
+
+.choice.selected,
+.secondary.selected {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.danger {
+  background: transparent;
+  border: 1px solid var(--line);
+  color: var(--danger);
+}
+
+.empty {
+  margin: 1rem 0;
+  text-align: center;
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto !important;
+    transition: none !important;
+  }
+}

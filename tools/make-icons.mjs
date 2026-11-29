@@ -258,6 +258,27 @@ function xoxArenaIcon() {
   return encodePng(OUTPUT, OUTPUT, downsample(canvas));
 }
 
+function eventsIcon() {
+  const canvas = new Canvas(SIZE);
+  const violet = [91, 63, 209, 255];
+  const white = [255, 255, 255, 255];
+  const lilac = [196, 182, 255, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, violet);
+  // A calendar page: its header band, two rings and a grid of days with one marked.
+  canvas.roundRect(104, 128, 304, 272, 36, white);
+  canvas.roundRect(104, 128, 304, 72, 36, lilac);
+  canvas.rect(104, 168, 304, 32, lilac);
+  canvas.roundRect(170, 100, 28, 64, 14, white);
+  canvas.roundRect(314, 100, 28, 64, 14, white);
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 4; column += 1) {
+      const color = row === 1 && column === 2 ? violet : lilac;
+      canvas.roundRect(140 + column * 62, 226 + row * 52, 40, 32, 10, color);
+    }
+  }
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
 function chessIcon() {
   const canvas = new Canvas(SIZE);
   const walnut = [70, 48, 32, 255];
@@ -298,3 +319,4 @@ writeFileSync(join(samples, "poll", "icon.png"), pollIcon());
 writeFileSync(join(samples, "boncuk", "icon.png"), boncukIcon());
 writeFileSync(join(samples, "xox-arena", "icon.png"), xoxArenaIcon());
 writeFileSync(join(samples, "chess", "icon.png"), chessIcon());
+writeFileSync(join(samples, "events", "icon.png"), eventsIcon());

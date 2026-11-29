@@ -1,0 +1,36 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Events"
+description = "Plan an event with a chat: time, place and who's going."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/events.update.json"
+auto_update = true
+description = "Set a time and place, see who's going, get a reminder and export it to your calendar."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["social", "productivity"]
+permissions = ["notifications"]
+
+[yappers.l10n.tr]
+name = "Etkinlik"
+description = "Saat ve yer belirle, kimlerin geldiğini gör, hatırlatma al ve takvimine aktar."
+
+[yappers.l10n.de]
+name = "Termine"
+description = "Zeit und Ort festlegen, sehen, wer dabei ist, erinnert werden und in den Kalender exportieren."
+
+[yappers.l10n.es]
+name = "Eventos"
+description = "Elige hora y lugar, mira quién va, recibe un recordatorio y expórtalo a tu calendario."
+
+[yappers.l10n.fr]
+name = "Événements"
+description = "Choisis l'heure et le lieu, vois qui vient, reçois un rappel et exporte-le dans ton agenda."
+
+[yappers.l10n.pt-BR]
+name = "Eventos"
+description = "Defina hora e local, veja quem vai, receba um lembrete e exporte para sua agenda."
