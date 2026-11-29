@@ -35,17 +35,28 @@ function finiteTime(value) {
     : null;
 }
 
-function stamp(payload) {
+// The order of one author's writes: the host-verified author sequence when a Yappers host gave
+// one (an author's clock can then not reorder their own writes), then the author's `at`, then the
+// operation id; every peer computes the same order.
+function stamp(payload, update) {
   const at = typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : 0;
   const op = text(payload.op, MAX_ID);
-  return op ? { at, op } : null;
+  const verified = update?.yappers?.sequence;
+  const seq = Number.isSafeInteger(verified) && verified >= 0 ? verified : -1;
+  return op ? { seq, at, op } : null;
 }
 
 /** Whether stamp `left` comes after `right` in the one order every peer uses. */
 export function later(left, right) {
   if (!right) return true;
+  if (left.seq !== right.seq) return left.seq > right.seq;
   if (left.at !== right.at) return left.at > right.at;
   return left.op > right.op;
+}
+
+/** With a known deployer, only the deployer organizes: anyone else's organizer writes are not even kept. */
+function mayOrganize(state, addr) {
+  return !state.deployer || state.deployer === addr;
 }
 
 // The host-verified sender when a Yappers host delivered the update, else the standard webxdc
@@ -80,9 +91,11 @@ export function initialState(deployer = null) {
 /** The organizer: the deployer, else the sender of the earliest create. */
 export function organizer(state) {
   if (state.deployer) return state.deployer;
+  // Different authors' sequences do not compare: the earliest create is chosen by clock, then id.
+  const clock = (stampOf) => ({ ...stampOf, seq: -1 });
   let first = null;
   for (const create of state.creates) {
-    if (!first || later(first.stamp, create.stamp)) first = create;
+    if (!first || later(clock(first.stamp), clock(create.stamp))) first = create;
   }
   return first ? first.by : null;
 }
@@ -112,12 +125,12 @@ export function reduce(state, update) {
   const payload = update?.payload ?? update;
   if (!payload || payload.v !== VERSION) return state;
   const sender = updateSender(update);
-  const at = stamp(payload);
+  const at = stamp(payload, update);
   if (!sender.addr || !at) return state;
   switch (payload.kind) {
     case "create": {
       const fields = fieldsOf(payload);
-      if (!fields.title || fields.startsAt === undefined) return state;
+      if (!fields.title || fields.startsAt === undefined || !mayOrganize(state, sender.addr)) return state;
       // Every create is kept (a standard host picks its organizer from them); only the
       // organizer's write the fields.
       if (!state.creates.some((create) => create.stamp.op === at.op)) {
@@ -129,7 +142,7 @@ export function reduce(state, update) {
     }
     case "edit": {
       const fields = fieldsOf(payload);
-      if (Object.keys(fields).length === 0) return state;
+      if (Object.keys(fields).length === 0 || !mayOrganize(state, sender.addr)) return state;
       if (!state.edits.some((edit) => edit.stamp.op === at.op)) {
         state.edits.push({ by: sender.addr, name: sender.name, stamp: at, fields });
       }
@@ -137,6 +150,7 @@ export function reduce(state, update) {
       return state;
     }
     case "cancel": {
+      if (!mayOrganize(state, sender.addr)) return state;
       const cancelled = payload.cancelled !== false;
       if (!state.cancels.some((cancel) => cancel.stamp.op === at.op)) {
         state.cancels.push({ by: sender.addr, stamp: at, cancelled });

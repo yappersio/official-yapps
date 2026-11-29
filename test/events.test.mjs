@@ -54,13 +54,13 @@ test("RSVPs converge whatever the order, duplicates and concurrent changes", () 
     { payload: createRsvp("maybe", emre, 2_009), from: emre },
     { payload: createRsvp("going", kenji, 2_003), from: kenji },
     { payload: createRsvp("going", ada, 2_004), from: ada },
-  ];
+  ].map((delivery, index) => ({ ...delivery, index: index + 1 })); // each author's verified sequence
   const expected = eventView(applyDeliveries(reduce, initialState("ada"), deliveries), "emre");
   for (let seed = 1; seed <= 25; seed += 1) {
     const order = shuffled([...deliveries, ...deliveries.slice(0, 3)], seed);
     assert.deepEqual(eventView(applyDeliveries(reduce, initialState("ada"), order), "emre"), expected);
   }
-  assert.deepEqual(eventView(applyDeliveries(reduce, initialState("ada"), reverse(deliveries)), "emre"), expected);
+  assert.deepEqual(eventView(applyDeliveries(reduce, initialState("ada"), [...deliveries].reverse()), "emre"), expected);
   const going = expected.lists.going.map((person) => person.addr);
   assert.ok(going.includes("ada") && going.includes("kenji"));
   // Emre's two answers at the same moment settle on the same one everywhere.
@@ -80,6 +80,10 @@ test("only the organizer creates, edits and cancels; an RSVP is only its sender'
     { payload: forgedCancel, from: emre },
     { payload: claimed, from: emre },
   ]);
+  // Nothing of Emre's organizer writes is even kept: they cannot grow the state.
+  assert.equal(state.creates.length, 1);
+  assert.equal(state.edits.length, 0);
+  assert.equal(state.cancels.length, 0);
   const view = eventView(state, "ada");
   assert.equal(view.event.title, "Board games");
   assert.equal(view.event.startsAt, START);
@@ -90,14 +94,15 @@ test("only the organizer creates, edits and cancels; an RSVP is only its sender'
 });
 
 test("the organizer's newest edit wins per field and cancel can be undone", () => {
+  // Ada's own author sequence orders her writes, whatever order they arrive in.
   const deliveries = [
-    { payload: event(1_000), from: ada },
-    { payload: createEdit({ place: "Kadıköy" }, ada, 3_000), from: ada },
-    { payload: createEdit({ place: "Moda pier", startsAt: START + 3_600_000 }, ada, 2_000), from: ada },
-    { payload: createCancel(true, ada, 4_000), from: ada },
-    { payload: createCancel(false, ada, 5_000), from: ada },
+    { payload: event(1_000), from: ada, index: 1 },
+    { payload: createEdit({ place: "Kadıköy" }, ada, 3_000), from: ada, index: 3 },
+    { payload: createEdit({ place: "Moda pier", startsAt: START + 3_600_000 }, ada, 2_000), from: ada, index: 2 },
+    { payload: createCancel(true, ada, 4_000), from: ada, index: 4 },
+    { payload: createCancel(false, ada, 5_000), from: ada, index: 5 },
   ];
-  for (const order of [deliveries, reverse(deliveries), shuffled(deliveries, 7)]) {
+  for (const order of [deliveries, [...deliveries].reverse(), shuffled(deliveries, 7)]) {
     const view = eventView(applyDeliveries(reduce, initialState("ada"), order), "emre");
     assert.equal(view.event.place, "Kadıköy");
     assert.equal(view.event.startsAt, START + 3_600_000);
@@ -111,15 +116,28 @@ test("a standard host without a deployer: the earliest create organizes, whateve
   const edit = createEdit({ title: "Picnic at noon" }, emre, 300);
   const forged = createEdit({ title: "Taken over" }, ada, 400);
   const deliveries = [
-    { payload: second, from: ada },
-    { payload: forged, from: ada },
-    { payload: edit, from: emre },
-    { payload: first, from: emre },
+    // Each author's own verified sequence: Emre created first, then edited.
+    { payload: second, from: ada, index: 1 },
+    { payload: forged, from: ada, index: 2 },
+    { payload: edit, from: emre, index: 2 },
+    { payload: first, from: emre, index: 1 },
   ];
-  for (const order of [deliveries, reverse(deliveries)]) {
+  for (const order of [deliveries, [...deliveries].reverse()]) {
     const view = eventView(applyDeliveries(reduce, initialState(null), order), "ada");
     assert.equal(view.event.organizer, "emre");
     assert.equal(view.event.title, "Picnic at noon");
+  }
+});
+
+test("an RSVP follows the author's verified sequence, not their clock", () => {
+  // Emre's later answer (sequence 2) carries an older clock; the sequence decides.
+  const first = createRsvp("going", emre, 9_000);
+  const second = createRsvp("no", emre, 1_000);
+  const host = (payload, sequence) => ({ payload, yappers: { sender: { addr: "emre" }, sequence } });
+  for (const order of [[host(first, 1), host(second, 2)], [host(second, 2), host(first, 1)]]) {
+    let state = initialState("ada");
+    for (const update of order) state = reduce(state, update);
+    assert.equal(eventView(state, "emre").mine, "no");
   }
 });
 
