@@ -129,16 +129,20 @@ test("a standard host without a deployer: the earliest create organizes, whateve
   }
 });
 
-test("an RSVP follows the author's verified sequence, not their clock", () => {
-  // Emre's later answer (sequence 2) carries an older clock; the sequence decides.
-  const first = createRsvp("going", emre, 9_000);
-  const second = createRsvp("no", emre, 1_000);
-  const host = (payload, sequence) => ({ payload, yappers: { sender: { addr: "emre" }, sequence } });
-  for (const order of [[host(first, 1), host(second, 2)], [host(second, 2), host(first, 1)]]) {
+test("two devices of one account converge on one RSVP although each counts its own sequence", () => {
+  // The host's sequence is per device: device A's 5th write and device B's 1st write of Emre.
+  const fromA = createRsvp("going", emre, 2_000);
+  const fromB = createRsvp("no", emre, 3_000);
+  const host = (payload, device, sequence) => ({ payload, yappers: { sender: { addr: "emre", device }, sequence } });
+  const views = [
+    [host(fromA, "A", 5), host(fromB, "B", 1)],
+    [host(fromB, "B", 1), host(fromA, "A", 5)],
+  ].map((order) => {
     let state = initialState("ada");
     for (const update of order) state = reduce(state, update);
-    assert.equal(eventView(state, "emre").mine, "no");
-  }
+    return eventView(state, "emre").mine;
+  });
+  assert.deepEqual(views, ["no", "no"]);
 });
 
 test("a late joiner replays everything to the same event", () => {

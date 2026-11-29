@@ -8,7 +8,8 @@ differs), place and description. Members answer going, maybe or can't go.
 
 - Every update is an operation; each field and each member's answer is last-writer-wins on
   `(at, op)` among the writes the host verified as that person's, so arrival order, duplicates and
-  late joiners all converge. Only the organizer's `create`, `edit` and `cancel` count; in a standard
+  late joiners all converge. The host's verified sequence is per sending device, so it cannot order
+  one account's writes from two devices; the author's own clock orders only their own answer. Only the organizer's `create`, `edit` and `cancel` count; in a standard
   webxdc host without a deployer, the sender of the earliest `create` organizes.
 - The card's summary is "Sat 17:00 · Moda · 12 going" in the writer's language.
 - **Remind me** uses `webxdc.notifications` (manifest `[yappers] permissions = ["notifications"]`):

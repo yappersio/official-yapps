@@ -35,21 +35,20 @@ function finiteTime(value) {
     : null;
 }
 
-// The order of one author's writes: the host-verified author sequence when a Yappers host gave
-// one (an author's clock can then not reorder their own writes), then the author's `at`, then the
-// operation id; every peer computes the same order.
-function stamp(payload, update) {
+// The order of one author's writes: the author's `at`, then the operation id, a total order every
+// peer computes the same way. The host's verified `update.yappers.sequence` is per sending
+// *device* (two devices of one account each count their own), so it cannot order one account's
+// writes from two devices; mixing it with the clock would not be a total order and peers could
+// disagree. An author's clock only ever orders that author's own answer or edits.
+function stamp(payload) {
   const at = typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : 0;
   const op = text(payload.op, MAX_ID);
-  const verified = update?.yappers?.sequence;
-  const seq = Number.isSafeInteger(verified) && verified >= 0 ? verified : -1;
-  return op ? { seq, at, op } : null;
+  return op ? { at, op } : null;
 }
 
 /** Whether stamp `left` comes after `right` in the one order every peer uses. */
 export function later(left, right) {
   if (!right) return true;
-  if (left.seq !== right.seq) return left.seq > right.seq;
   if (left.at !== right.at) return left.at > right.at;
   return left.op > right.op;
 }
@@ -91,11 +90,9 @@ export function initialState(deployer = null) {
 /** The organizer: the deployer, else the sender of the earliest create. */
 export function organizer(state) {
   if (state.deployer) return state.deployer;
-  // Different authors' sequences do not compare: the earliest create is chosen by clock, then id.
-  const clock = (stampOf) => ({ ...stampOf, seq: -1 });
   let first = null;
   for (const create of state.creates) {
-    if (!first || later(clock(first.stamp), clock(create.stamp))) first = create;
+    if (!first || later(first.stamp, create.stamp)) first = create;
   }
   return first ? first.by : null;
 }
@@ -125,7 +122,7 @@ export function reduce(state, update) {
   const payload = update?.payload ?? update;
   if (!payload || payload.v !== VERSION) return state;
   const sender = updateSender(update);
-  const at = stamp(payload, update);
+  const at = stamp(payload);
   if (!sender.addr || !at) return state;
   switch (payload.kind) {
     case "create": {
