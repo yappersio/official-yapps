@@ -59,12 +59,14 @@ function mayOrganize(state, addr) {
 }
 
 // The host-verified sender when a Yappers host delivered the update, else the standard webxdc
-// fallback the sender wrote into the payload. A claimed name is only shown beside the address.
-export function updateSender(update) {
+// fallback the sender wrote into the payload. A Yappers host always has a deployer, and there a
+// claimed address is never a sender. A claimed name is only shown beside the address.
+export function updateSender(update, requireVerified = false) {
   const verified = update?.yappers?.sender?.addr;
   const payload = update?.payload ?? {};
   return {
-    addr: typeof verified === "string" && verified ? verified : text(payload.by, MAX_ID),
+    addr: typeof verified === "string" && verified ? verified
+      : requireVerified ? "" : text(payload.by, MAX_ID),
     name: text(payload.byName, MAX_NAME),
   };
 }
@@ -121,7 +123,7 @@ function fieldsOf(payload) {
 export function reduce(state, update) {
   const payload = update?.payload ?? update;
   if (!payload || payload.v !== VERSION) return state;
-  const sender = updateSender(update);
+  const sender = updateSender(update, Boolean(state.deployer));
   const at = stamp(payload);
   if (!sender.addr || !at) return state;
   switch (payload.kind) {

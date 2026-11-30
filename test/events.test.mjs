@@ -93,6 +93,29 @@ test("only the organizer creates, edits and cancels; an RSVP is only its sender'
   assert.equal(view.mine, null);
 });
 
+test("a Yappers host drops a claimed sender; a standard host keeps the fallback", () => {
+  let state = applyDeliveries(reduce, initialState("ada"), [
+    { payload: event(), from: ada },
+    { payload: createRsvp("going", ada, 2_000), from: ada },
+  ]);
+  // No yappers.sender means the host verified nothing: payload.by cannot stand in for it.
+  const unverified = [
+    { payload: { ...createEdit({ title: "Hijacked", startsAt: START + 1 }, ada, 9_000), by: "ada" } },
+    { payload: { ...createCancel(true, ada, 9_001), by: "ada" } },
+    { payload: { ...createRsvp("no", ada, 9_002), by: "ada" } },
+  ];
+  for (const update of unverified) state = reduce(state, update);
+  const view = eventView(state, "ada");
+  assert.equal(view.event.title, "Board games");
+  assert.equal(view.event.startsAt, START);
+  assert.equal(view.event.cancelled, false);
+  assert.equal(view.mine, "going");
+  assert.deepEqual(view.lists.going.map((person) => person.addr), ["ada"]);
+  // Without a deployer there is no host-verified sender to use, so the claim remains the fallback.
+  const standard = reduce(initialState(null), { payload: event() });
+  assert.equal(eventView(standard, "ada").event.organizer, "ada");
+});
+
 test("the organizer's newest edit wins per field and cancel can be undone", () => {
   // Ada's own author sequence orders her writes, whatever order they arrive in.
   const deliveries = [
