@@ -133,6 +133,35 @@ test("the organizer's newest edit wins per field and cancel can be undone", () =
   }
 });
 
+test("an author's write after a far-ahead one still wins", () => {
+  const future = Date.UTC(2050, 0, 1);
+  let state = applyDeliveries(reduce, initialState("ada"), [
+    { payload: event(), from: ada },
+    { payload: createEdit({ title: "From 2050" }, ada, future), from: ada },
+    { payload: createCancel(true, ada, future), from: ada },
+    { payload: createRsvp("going", emre, future), from: emre },
+  ]);
+  assert.equal(eventView(state, "emre").event.title, "From 2050");
+  assert.equal(eventView(state, "emre").event.cancelled, true);
+  assert.equal(eventView(state, "emre").mine, "going");
+
+  // The author's clock never falls behind their own newest write, whatever a device claimed.
+  const nextEdit = createEdit({ title: "Today" }, ada, state);
+  state = reduce(state, { payload: nextEdit, yappers: { sender: { addr: "ada" } } });
+  const nextCancel = createCancel(false, ada, state);
+  state = reduce(state, { payload: nextCancel, yappers: { sender: { addr: "ada" } } });
+  const nextRsvp = createRsvp("no", emre, state);
+  state = reduce(state, { payload: nextRsvp, yappers: { sender: { addr: "emre" } } });
+
+  assert.ok(nextEdit.at > future);
+  assert.ok(nextCancel.at > nextEdit.at);
+  assert.ok(nextRsvp.at > future);
+  const view = eventView(state, "emre");
+  assert.equal(view.event.title, "Today");
+  assert.equal(view.event.cancelled, false);
+  assert.equal(view.mine, "no");
+});
+
 test("a standard host without a deployer: the earliest create organizes, whatever arrives first", () => {
   const first = createEvent({ title: "Picnic", startsAt: START }, emre, 100);
   const second = createEvent({ title: "Board games", startsAt: START }, ada, 200);

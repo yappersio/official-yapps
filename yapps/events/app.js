@@ -382,7 +382,7 @@ function eventForm(view) {
       status.textContent = text.needTitleAndTime;
       return;
     }
-    const operation = view.event ? createEdit(fields, identity) : createEvent(fields, identity);
+    const operation = view.event ? createEdit(fields, identity, state) : createEvent(fields, identity, state);
     if (send(operation)) editing = false;
     render();
   });
@@ -418,7 +418,7 @@ function eventCard(view) {
   choices.setAttribute("role", "group");
   for (const choice of ["going", "maybe", "no"]) {
     const option = button(text[choice], view.mine === choice ? "choice selected" : "choice", () => {
-      send(createRsvp(choice, identity));
+      send(createRsvp(choice, identity, state));
       render();
     }, !canWrite || event.cancelled);
     option.setAttribute("aria-pressed", String(view.mine === choice));
@@ -442,7 +442,7 @@ function eventCard(view) {
   if (view.isOrganizer && canWrite) {
     actions.append(button(text.edit, "secondary", () => { editing = true; render(); }));
     actions.append(button(event.cancelled ? text.restoreEvent : text.cancelEvent, "danger", () => {
-      send(createCancel(!event.cancelled, identity));
+      send(createCancel(!event.cancelled, identity, state));
       render();
     }));
   }

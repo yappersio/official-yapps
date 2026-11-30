@@ -53,6 +53,25 @@ export function later(left, right) {
   return left.op > right.op;
 }
 
+/** The newest `at` this author already wrote in any operation, or null before their first one. */
+function newestOwnAt(state, addr) {
+  let newest = null;
+  if (!state) return newest;
+  for (const write of [...(state.creates ?? []), ...(state.edits ?? []), ...(state.cancels ?? [])]) {
+    if (write.by === addr && (newest === null || write.stamp.at > newest)) newest = write.stamp.at;
+  }
+  const rsvp = state.rsvps?.[addr];
+  if (rsvp && (newest === null || rsvp.stamp.at > newest)) newest = rsvp.stamp.at;
+  return newest;
+}
+
+/** The author's next `at`: their clock, but never behind their own newest write. */
+export function authorAt(state, addr, now = Date.now()) {
+  const newest = newestOwnAt(state, addr);
+  const wall = typeof now === "number" && Number.isFinite(now) ? now : Date.now();
+  return newest === null ? wall : Math.max(wall, newest + 1);
+}
+
 /** With a known deployer, only the deployer organizes: anyone else's organizer writes are not even kept. */
 function mayOrganize(state, addr) {
   return !state.deployer || state.deployer === addr;
@@ -236,26 +255,49 @@ export function newOpId(identity, now) {
   return `${identity.addr.slice(0, 16)}-${now}-${random}`;
 }
 
-function base(kind, identity, now) {
-  return { v: VERSION, kind, by: identity.addr, byName: text(identity.name, MAX_NAME), at: now, op: newOpId(identity, now) };
+// `state` (optional) may sit before or after `now`, so callers can keep an author's clock ahead
+// of their own writes; the numeric third argument stays the explicit `now` the tests drive.
+function writeContext(stateOrNow, maybeNow) {
+  if (stateOrNow && typeof stateOrNow === "object") {
+    return { state: stateOrNow, now: typeof maybeNow === "number" ? maybeNow : Date.now() };
+  }
+  if (maybeNow && typeof maybeNow === "object") {
+    return { state: maybeNow, now: typeof stateOrNow === "number" ? stateOrNow : Date.now() };
+  }
+  return { state: null, now: typeof stateOrNow === "number" ? stateOrNow : Date.now() };
 }
 
-export function createEvent(fields, identity, now = Date.now()) {
-  return { ...base("create", identity, now), ...fieldsOf(fields) };
+function base(kind, identity, now, state) {
+  return {
+    v: VERSION,
+    kind,
+    by: identity.addr,
+    byName: text(identity.name, MAX_NAME),
+    at: authorAt(state, identity.addr, now),
+    op: newOpId(identity, now),
+  };
 }
 
-export function createEdit(fields, identity, now = Date.now()) {
-  const update = { ...base("edit", identity, now) };
+export function createEvent(fields, identity, stateOrNow = Date.now(), maybeNow) {
+  const { state, now } = writeContext(stateOrNow, maybeNow);
+  return { ...base("create", identity, now, state), ...fieldsOf(fields) };
+}
+
+export function createEdit(fields, identity, stateOrNow = Date.now(), maybeNow) {
+  const { state, now } = writeContext(stateOrNow, maybeNow);
+  const update = { ...base("edit", identity, now, state) };
   for (const name of EDIT_FIELDS) if (fields[name] !== undefined) update[name] = fields[name];
   return update;
 }
 
-export function createCancel(cancelled, identity, now = Date.now()) {
-  return { ...base("cancel", identity, now), cancelled: Boolean(cancelled) };
+export function createCancel(cancelled, identity, stateOrNow = Date.now(), maybeNow) {
+  const { state, now } = writeContext(stateOrNow, maybeNow);
+  return { ...base("cancel", identity, now, state), cancelled: Boolean(cancelled) };
 }
 
-export function createRsvp(status, identity, now = Date.now()) {
-  return { ...base("rsvp", identity, now), status };
+export function createRsvp(status, identity, stateOrNow = Date.now(), maybeNow) {
+  const { state, now } = writeContext(stateOrNow, maybeNow);
+  return { ...base("rsvp", identity, now, state), status };
 }
 
 /**
