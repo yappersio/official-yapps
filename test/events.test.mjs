@@ -162,6 +162,21 @@ test("an author's write after a far-ahead one still wins", () => {
   assert.equal(view.mine, "no");
 });
 
+test("a standard host de-duplicates a create on its author and operation id", () => {
+  const later = createEvent({ title: "Later", startsAt: START }, emre, 300);
+  const earlier = { ...createEvent({ title: "Earlier", startsAt: START }, ada, 200), op: later.op };
+  const state = applyDeliveries(reduce, initialState(null), [
+    { payload: later, from: emre },
+    { payload: earlier, from: ada },
+    // The same author's exact operation is still a duplicate.
+    { payload: earlier, from: ada },
+  ]);
+  assert.equal(state.creates.length, 2);
+  const view = eventView(state, "emre");
+  assert.equal(view.event.organizer, "ada");
+  assert.equal(view.event.title, "Earlier");
+});
+
 test("a standard host without a deployer: the earliest create organizes, whatever arrives first", () => {
   const first = createEvent({ title: "Picnic", startsAt: START }, emre, 100);
   const second = createEvent({ title: "Board games", startsAt: START }, ada, 200);

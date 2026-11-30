@@ -151,7 +151,7 @@ export function reduce(state, update) {
       if (!fields.title || fields.startsAt === undefined || !mayOrganize(state, sender.addr)) return state;
       // Every create is kept (a standard host picks its organizer from them); only the
       // organizer's write the fields.
-      if (!state.creates.some((create) => create.stamp.op === at.op)) {
+      if (!state.creates.some((create) => create.by === sender.addr && create.stamp.op === at.op)) {
         state.creates.push({ by: sender.addr, name: sender.name, stamp: at, fields });
       }
       // A create is the organizer's first edit; later ones are ordered against edits.
@@ -161,7 +161,7 @@ export function reduce(state, update) {
     case "edit": {
       const fields = fieldsOf(payload);
       if (Object.keys(fields).length === 0 || !mayOrganize(state, sender.addr)) return state;
-      if (!state.edits.some((edit) => edit.stamp.op === at.op)) {
+      if (!state.edits.some((edit) => edit.by === sender.addr && edit.stamp.op === at.op)) {
         state.edits.push({ by: sender.addr, name: sender.name, stamp: at, fields });
       }
       rebuildOrganizerFields(state, sender.addr, fields, at);
@@ -170,7 +170,7 @@ export function reduce(state, update) {
     case "cancel": {
       if (!mayOrganize(state, sender.addr)) return state;
       const cancelled = payload.cancelled !== false;
-      if (!state.cancels.some((cancel) => cancel.stamp.op === at.op)) {
+      if (!state.cancels.some((cancel) => cancel.by === sender.addr && cancel.stamp.op === at.op)) {
         state.cancels.push({ by: sender.addr, stamp: at, cancelled });
       }
       return state;
