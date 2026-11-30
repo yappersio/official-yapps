@@ -276,7 +276,8 @@ function notificationsHost(permission, scheduled = []) {
     permission,
     scheduled,
     async schedule(options) {
-      scheduled.push(options);
+      // The host keeps one notification per id, so a reschedule replaces the old one.
+      scheduled.splice(0, scheduled.length, ...scheduled.filter((entry) => entry.id !== options.id), options);
     },
     async cancel(id) {
       const before = scheduled.length;
@@ -328,6 +329,70 @@ test("Remind me schedules one reminder through webxdc.notifications and follows 
   await settle();
   assert.equal(notifications.scheduled.length, 0);
   app.restore();
+});
+
+test("a fired reminder is not re-armed until the start moves later, and reschedules are rate-limited", async () => {
+  const realNow = Date.now;
+  let now = realNow();
+  let app = null;
+  Date.now = () => now;
+  try {
+    const host = new FakePeer("ada", "Ada", { deployer: "ada" });
+    const notifications = notificationsHost("granted");
+    host.notifications = notifications;
+    host.sendToChat = async () => {};
+    app = await loadApp("../yapps/events/app.js", host);
+    const start = now + 3 * 24 * 3_600_000;
+    host.receive(createEvent({ title: "Board games", startsAt: start, place: "Moda" }, ada, now), ada);
+    app.flushFrames();
+    findButton(app.document.getElementById("content"), "Remind me").emit("click");
+    await settle();
+    assert.equal(notifications.scheduled.length, 1);
+    const firedAt = notifications.scheduled[0].at;
+    assert.equal(firedAt, start - REMINDER_LEAD_MS);
+
+    // The reminder fired: the host dropped it and its time has passed.
+    notifications.scheduled.splice(0);
+    now = firedAt + 60_000;
+    host.receive(createEdit({ title: "Renamed" }, ada, now), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 0, "a rename must not re-arm a fired reminder");
+
+    host.receive(createEdit({ place: "Kadıköy" }, ada, now + 1_000), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 0, "a place change must not re-arm a fired reminder");
+
+    host.receive(createEdit({ startsAt: start + 5 * 60_000 }, ada, now + 2_000), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 0, "less than ten minutes later must not re-arm");
+
+    host.receive(createEdit({ startsAt: start + 11 * 60_000 }, ada, now + 3_000), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 1, "ten minutes later and in the future re-arms once");
+    assert.equal(notifications.scheduled[0].at, start + 11 * 60_000 - REMINDER_LEAD_MS);
+
+    // Another later start inside the same minute is rate-limited.
+    now += 10_000;
+    host.receive(createEdit({ startsAt: start + 25 * 60_000 }, ada, now), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 1);
+
+    // Once the minute has passed it follows another real move.
+    now += 60_000;
+    host.receive(createEdit({ startsAt: start + 40 * 60_000 }, ada, now), ada);
+    app.flushFrames();
+    await settle();
+    assert.equal(notifications.scheduled.length, 1);
+    assert.equal(notifications.scheduled[0].at, start + 40 * 60_000 - REMINDER_LEAD_MS);
+  } finally {
+    Date.now = realNow;
+    app?.restore();
+  }
 });
 
 test("without the permission Remind me says where to turn it on and schedules nothing", async () => {

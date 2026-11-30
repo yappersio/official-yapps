@@ -276,6 +276,14 @@ if (!live) seedPreview();
 let editing = false;
 let reminderSet = false;
 let scheduledKey = null;
+let reminderStartAt = null;
+let reminderFireAt = null;
+let reminderFired = false;
+let lastRescheduleAt = 0;
+let reminderBusy = false;
+
+const REMINDER_REARM_MS = 10 * 60 * 1000;
+const REMINDER_RESCHEDULE_MS = 60 * 1000;
 
 const $ = (id) => document.getElementById(id);
 const title = $("title");
@@ -505,6 +513,9 @@ async function toggleReminder(view) {
       await notifications.cancel(REMINDER_ID);
       reminderSet = false;
       scheduledKey = null;
+      reminderStartAt = null;
+      reminderFireAt = null;
+      reminderFired = false;
     } else {
       await scheduleReminder(view);
       reminderSet = true;
@@ -531,22 +542,53 @@ async function scheduleReminder(view) {
     body: [when, view.event.place].filter(Boolean).join(" · ").slice(0, 200),
   });
   scheduledKey = reminderKey(view);
+  reminderStartAt = view.event.startsAt;
+  reminderFireAt = at;
+  reminderFired = false;
+  lastRescheduleAt = Date.now();
 }
 
-// The organizer moved, renamed or cancelled the event: a set reminder follows it.
+// The organizer moved, renamed or cancelled the event: a set reminder follows it. Once it has
+// fired it only comes back when the start itself moved later by ten minutes or more, and no
+// automatic reschedule happens more than once a minute.
 async function syncReminder(view) {
-  if (!notifications || !reminderSet || scheduledKey === reminderKey(view)) return;
-  scheduledKey = reminderKey(view);
+  if (!notifications || !reminderSet || reminderBusy || scheduledKey === reminderKey(view)) return;
+  reminderBusy = true;
   try {
-    if (reminderAt(view) === null) {
+    const now = Date.now();
+    const at = reminderAt(view);
+    if (at === null) {
       await notifications.cancel(REMINDER_ID);
       reminderSet = false;
+      scheduledKey = null;
+      reminderStartAt = null;
+      reminderFireAt = null;
+      reminderFired = false;
       render();
-    } else {
-      await scheduleReminder(view);
+      return;
     }
+    let fired = reminderFired || (reminderFireAt !== null && now >= reminderFireAt);
+    if (!fired && typeof notifications.list === "function") {
+      try {
+        const list = await notifications.list();
+        if (Array.isArray(list) && !list.some((entry) => entry.id === REMINDER_ID)) fired = true;
+      } catch (_) {
+        // Without a list, the scheduled time still tells us when it has fired.
+      }
+    }
+    if (fired) {
+      reminderFired = true;
+      const movedLater =
+        reminderStartAt !== null && view.event.startsAt >= reminderStartAt + REMINDER_REARM_MS;
+      if (!movedLater || view.event.startsAt <= now) return;
+    }
+    if (lastRescheduleAt && now - lastRescheduleAt < REMINDER_RESCHEDULE_MS) return;
+    lastRescheduleAt = now;
+    await scheduleReminder(view);
   } catch (_) {
     // The next change tries again.
+  } finally {
+    reminderBusy = false;
   }
 }
 
@@ -588,8 +630,13 @@ host.setUpdateListener((update) => {
 if (notifications && notifications.permission === "granted") {
   Promise.resolve(notifications.list()).then(
     (list) => {
-      reminderSet = Array.isArray(list) && list.some((entry) => entry.id === REMINDER_ID);
-      scheduledKey = reminderSet ? reminderKey(eventView(state, identity.addr)) : null;
+      const view = eventView(state, identity.addr);
+      const entry = Array.isArray(list) ? list.find((item) => item.id === REMINDER_ID) : null;
+      reminderSet = Boolean(entry);
+      scheduledKey = reminderSet ? reminderKey(view) : null;
+      reminderStartAt = reminderSet ? view.event?.startsAt ?? null : null;
+      reminderFireAt = reminderSet ? (typeof entry.at === "number" ? entry.at : reminderAt(view)) : null;
+      reminderFired = false;
       scheduleRender();
     },
     () => undefined,
