@@ -256,6 +256,47 @@ test("the .ics file is valid iCalendar in UTC with escaped text", () => {
   for (const line of long.split("\r\n")) assert.ok(new TextEncoder().encode(line).length <= 75);
 });
 
+test("the .ics file escapes a lone CR and strips every other control character", () => {
+  const view = eventView(applyDeliveries(reduce, initialState("ada"), [
+    { payload: event(1_000, {
+      title: "A\rB\tC\u0000D\u001FE\u007FF",
+      place: "X\u000BY",
+      description: "one\r\ntwo\rthree\nfour\u0001five",
+    }), from: ada },
+  ]), "ada");
+  const ics = toIcs(view, "op\r\t\u0001z", Date.UTC(2026, 10, 29, 12, 0));
+  assert.ok(ics.includes("SUMMARY:A\\nBCDEF\r\n"));
+  assert.ok(ics.includes("LOCATION:XY\r\n"));
+  assert.ok(ics.includes("DESCRIPTION:one\\ntwo\\nthree\\nfourfive\r\n"));
+  assert.ok(ics.includes("UID:op\\nz@events.yapp\r\n"));
+  // Apart from the RFC 5545 line breaks, no raw C0 control or DEL survives.
+  assert.doesNotMatch(ics.replace(/\r\n/g, ""), /[\u0000-\u0008\u000B-\u001F\u007F]/);
+});
+
+test("the .ics UID is the earliest create by (at, op), not arrival order", async () => {
+  const host = new FakePeer("ada", "Ada", { deployer: "ada" });
+  let sent = null;
+  host.sendToChat = async (message) => { sent = message; };
+  const app = await loadApp("../yapps/events/app.js", host);
+  try {
+    const start = Date.now() + 86_400_000;
+    const arrivedFirst = createEvent({ title: "Board games", startsAt: start }, ada, 300);
+    const earliestAt = { ...createEvent({ title: "Board games", startsAt: start }, ada, 100), op: "z" };
+    const earliestOp = { ...createEvent({ title: "Board games", startsAt: start }, ada, 100), op: "a" };
+    host.receive(arrivedFirst, ada);
+    host.receive(earliestAt, ada);
+    host.receive(earliestOp, ada);
+    app.flushFrames();
+    findButton(app.document.getElementById("content"), "Export .ics").emit("click");
+    await settle();
+    assert.ok(sent);
+    assert.ok(sent.file.plainText.includes("UID:a@events.yapp"));
+    assert.ok(!sent.file.plainText.includes(`UID:${arrivedFirst.op}@events.yapp`));
+  } finally {
+    app.restore();
+  }
+});
+
 test("the reminder is an hour before, never in the past, never after a cancel", () => {
   const view = eventView(applyDeliveries(reduce, initialState("ada"), [{ payload: event(), from: ada }]), "ada");
   assert.equal(reminderAt(view, START - 3 * REMINDER_LEAD_MS), START - REMINDER_LEAD_MS);

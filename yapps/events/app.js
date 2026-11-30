@@ -13,6 +13,7 @@ import {
   createEvent,
   createRsvp,
   displayName,
+  eventUid,
   eventView,
   initialState,
   localInputToUtc,
@@ -597,7 +598,7 @@ function slug(value) {
 }
 
 function exportIcs(view) {
-  const ics = toIcs(view, state.creates[0]?.stamp.op ?? "event");
+  const ics = toIcs(view, eventUid(state));
   const name = `${slug(view.event.title)}.ics`;
   if (!live) {
     status.textContent = text.exported;

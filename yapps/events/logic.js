@@ -108,14 +108,25 @@ export function initialState(deployer = null) {
   };
 }
 
-/** The organizer: the deployer, else the sender of the earliest create. */
-export function organizer(state) {
-  if (state.deployer) return state.deployer;
+/** The earliest create by (at, op), whatever order the creates arrived in. */
+function earliestCreate(state) {
   let first = null;
   for (const create of state.creates) {
     if (!first || later(first.stamp, create.stamp)) first = create;
   }
+  return first;
+}
+
+/** The organizer: the deployer, else the sender of the earliest create. */
+export function organizer(state) {
+  if (state.deployer) return state.deployer;
+  const first = earliestCreate(state);
   return first ? first.by : null;
+}
+
+/** The event's stable id in the .ics file: the earliest create's operation id. */
+export function eventUid(state) {
+  return earliestCreate(state)?.stamp.op ?? "event";
 }
 
 function setField(state, name, value, by, at) {
@@ -320,7 +331,12 @@ export function summaryText(view, copy, locale, timeZone) {
 }
 
 function icsText(value) {
-  return String(value).replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/[,;]/g, (match) => `\\${match}`);
+  return String(value)
+    .replace(/\\/g, "\\\\")
+    .replace(/\r\n|\r|\n/g, "\\n")
+    // A lone CR is a line break above; every other C0 control and DEL cannot appear in text.
+    .replace(/[\u0000-\u001F\u007F]/g, "")
+    .replace(/[,;]/g, (match) => `\\${match}`);
 }
 
 function icsTime(ms) {
