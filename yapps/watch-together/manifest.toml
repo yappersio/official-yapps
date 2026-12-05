@@ -13,6 +13,7 @@ description = "Everyone picks the same file; play, pause and seek are shared."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["fun"]
+theme = "app"
 
 [yappers.l10n.tr]
 name = "Birlikte izle"

@@ -1,6 +1,9 @@
 # Boncuk
 
-Boncuk means bead. Members press **Claim a bead**; the deployer bot validates
+Boncuk means bead. Whoever sent it keeps the ledger: a bot, or the sender's own
+open page. A page keeper's ledger names the last update it applied (`upto`) and
+resumes from its own newest ledger; its ledger is public, so the page reads the
+balance from it. The rest below is the bot. Members press **Claim a bead**; the deployer bot validates
 the request, applies its cooldown and sends the authoritative ledger update.
 Only the bot's `ledger` update changes the totals. **Show my balance** calls
 `webxdc.host.call("balance", {})`; the bot answers with the verified caller's

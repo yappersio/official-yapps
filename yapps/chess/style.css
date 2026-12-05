@@ -1,16 +1,18 @@
 /* MIT License. Copyright (c) 2026 Yappers contributors. */
+/* In Yappers (`[yappers] theme = "app"`) the host sets the app's look as --yp-* on the root;
+ * elsewhere the fallbacks follow prefers-color-scheme. */
 
 :root {
   color-scheme: light dark;
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --text: #17202a;
-  --muted: #5b6773;
-  --line: #d7dee5;
-  --accent: #1f3a6f;
-  --accent-text: #ffffff;
-  --danger: #b3261e;
-  --focus: #1565c0;
+  --bg: var(--yp-bg, #f4f6f8);
+  --surface: var(--yp-surface, #ffffff);
+  --text: var(--yp-text, #17202a);
+  --muted: var(--yp-text-muted, #5b6773);
+  --line: var(--yp-border, #d7dee5);
+  --accent: var(--yp-accent, #1f3a6f);
+  --accent-text: var(--yp-on-accent, #ffffff);
+  --danger: var(--yp-danger, #b3261e);
+  --focus: var(--yp-focus, #1565c0);
   --preview-bg: #e3e9f4;
   --light-square: #eee6d3;
   --dark-square: #8a6f52;
@@ -24,20 +26,20 @@
   --selected: rgba(46, 125, 214, 0.55);
   --target: rgba(20, 40, 70, 0.38);
   --check: rgba(214, 48, 49, 0.75);
-  --radius: 14px;
+  --radius: var(--yp-radius-panel, 14px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #11161b;
-    --surface: #1b232b;
-    --text: #edf2f6;
-    --muted: #a5b2bf;
-    --line: #2e3b47;
-    --accent: #8fb2ff;
-    --accent-text: #0a1220;
-    --danger: #ff8a80;
-    --focus: #82b1ff;
+    --bg: var(--yp-bg, #11161b);
+    --surface: var(--yp-surface, #1b232b);
+    --text: var(--yp-text, #edf2f6);
+    --muted: var(--yp-text-muted, #a5b2bf);
+    --line: var(--yp-border, #2e3b47);
+    --accent: var(--yp-accent, #8fb2ff);
+    --accent-text: var(--yp-on-accent, #0a1220);
+    --danger: var(--yp-danger, #ff8a80);
+    --focus: var(--yp-focus, #82b1ff);
     --preview-bg: #1d2a3e;
     --light-square: #b9a888;
     --dark-square: #6b5440;
@@ -59,7 +61,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 16px;
   line-height: 1.45;
   padding: 12px;

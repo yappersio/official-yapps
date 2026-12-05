@@ -54,6 +54,37 @@ test("the manifest reader refuses duplicate keys and malformed arrays", () => {
   );
 });
 
+test("the manifest reader reads setup fields: array tables and inline tables", () => {
+  const manifest = parseManifest(`
+name = "Poll"
+
+[yappers]
+min_api = 1
+
+[[yappers.setup]]
+id = "question"
+type = "text"
+l10n = { tr = "Soru", pt-BR = "Pergunta" }
+required = true
+
+[[yappers.setup]]
+id = "mode"
+type = "choice"
+options = [{ id = "single", label = "One" }, { id = "multiple", label = "Several", l10n = {} }]
+
+[yappers.l10n.tr]
+name = "Anket"
+`);
+  assert.equal(manifest.yappers.setup.length, 2);
+  assert.deepEqual(manifest.yappers.setup[0].l10n, { tr: "Soru", "pt-BR": "Pergunta" });
+  assert.equal(manifest.yappers.setup[1].options[1].label, "Several");
+  assert.deepEqual(manifest.yappers.setup[1].options[1].l10n, {});
+  assert.equal(manifest.yappers.l10n.tr.name, "Anket");
+  assert.throws(() => parseManifest("[yappers]\nsetup = 1\n[[yappers.setup]]\n"), /not an array of tables/);
+  assert.throws(() => parseManifest("a = { b = 1, }\n"), /inline table/);
+  assert.throws(() => parseManifest("a = { b = 1\n"), /unterminated inline table/);
+});
+
 test("the changelog requires English and keeps other languages when written", () => {
   const onlyEnglish = fixture(null, `# Changelog
 

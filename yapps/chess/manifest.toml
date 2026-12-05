@@ -13,6 +13,7 @@ description = "Play chess with a friend in the chat; everyone else can watch."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["games"]
+theme = "app"
 
 [yappers.l10n.tr]
 name = "Satranç"

@@ -78,12 +78,13 @@ export function topBalances(state, limit = 5) {
     .slice(0, limit);
 }
 
-export function createClaim() {
+export function createClaim(name = "") {
   return {
     v: VERSION,
     type: "claim",
     kind: "claim",
     op: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    ...(name ? { name: String(name).slice(0, 80) } : {}),
   };
 }
 
@@ -103,4 +104,67 @@ export function withBalance(state, value) {
 
 export function withBalanceError(state, code) {
   return { ...state, balance: null, balanceError: String(code || "internal").slice(0, 40) };
+}
+
+// The ledger keeper. A bot keeps it in its own process; when a person sent the
+// game, that person's own open page keeps it (`webxdc.yappers.deployer ===
+// selfAddr`). Its newest ledger update is its memory: it names the last update
+// it applied (`upto`, this device's arrival serial), so a reopened page goes on
+// from there instead of counting old claims again. Members still accept only the
+// deployer's ledger, so nobody else can mint beads.
+
+export const CLAIM_COOLDOWN_MS = 15_000;
+/// The most balances one ledger update carries: 150 keyed addresses stay well
+/// under the 16 kB update bound.
+export const LEDGER_BALANCES = 150;
+
+export function keeperInitial() {
+  return { total: 0, claims: 0, balances: {}, last: null, upto: 0, recent: {} };
+}
+
+/// The keeper as its own newest ledger left it.
+export function keeperFromLedger(payload) {
+  const keeper = keeperInitial();
+  if (!payload || payload.v !== VERSION || payload.kind !== "ledger") return keeper;
+  const state = reduce(initialState(), { payload, yappers: { sender: { addr: "self" } } }, "self");
+  keeper.total = state.total;
+  keeper.claims = state.claims;
+  keeper.balances = { ...state.balances };
+  keeper.last = state.last;
+  keeper.upto = countOrZero(payload.upto);
+  return keeper;
+}
+
+/// One claim from `sender` at local serial `serial`, applied at `now`.
+export function keeperClaim(keeper, payload, sender, serial, now, name = "") {
+  if (!payload || payload.v !== VERSION || (payload.type ?? payload.kind) !== "claim") return keeper;
+  if (!sender || serial <= keeper.upto) return keeper;
+  const next = { ...keeper, upto: serial };
+  const recent = keeper.recent[sender];
+  if (typeof recent === "number" && now - recent < CLAIM_COOLDOWN_MS) return next;
+  next.balances = { ...keeper.balances, [sender]: (keeper.balances[sender] ?? 0) + 1 };
+  next.recent = { ...keeper.recent, [sender]: now };
+  next.total = keeper.total + 1;
+  next.claims = keeper.claims + 1;
+  next.last = { addr: sender.slice(0, 128), name: stringOrEmpty(name).slice(0, 80), amount: 1 };
+  return next;
+}
+
+/// The ledger update the keeper publishes: the largest balances first.
+export function ledgerPayload(keeper) {
+  const balances = Object.fromEntries(
+    Object.entries(keeper.balances)
+      .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
+      .slice(0, LEDGER_BALANCES)
+  );
+  return {
+    v: VERSION,
+    type: "ledger",
+    kind: "ledger",
+    total: keeper.total,
+    claims: keeper.claims,
+    balances,
+    last: keeper.last,
+    upto: keeper.upto,
+  };
 }

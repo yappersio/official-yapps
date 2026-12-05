@@ -1,33 +1,35 @@
 /* MIT License. Copyright (c) 2026 Yappers contributors. */
+/* In Yappers (`[yappers] theme = "app"`) the host sets the app's look as --yp-* on the root;
+ * elsewhere the fallbacks follow prefers-color-scheme. */
 
 :root {
   color-scheme: light dark;
-  --bg: #f4f6f8;
-  --surface: #ffffff;
-  --text: #17202a;
-  --muted: #5b6773;
-  --line: #c9d2db;
-  --accent: #6a2a8f;
-  --accent-text: #ffffff;
+  --bg: var(--yp-bg, #f4f6f8);
+  --surface: var(--yp-surface, #ffffff);
+  --text: var(--yp-text, #17202a);
+  --muted: var(--yp-text-muted, #5b6773);
+  --line: var(--yp-border, #c9d2db);
+  --accent: var(--yp-accent, #6a2a8f);
+  --accent-text: var(--yp-on-accent, #ffffff);
   --warning-bg: #fff1d6;
-  --warning-text: #6b4300;
-  --focus: #1565c0;
+  --warning-text: var(--yp-warning, #6b4300);
+  --focus: var(--yp-focus, #1565c0);
   --preview-bg: #ece3f4;
-  --radius: 14px;
+  --radius: var(--yp-radius-panel, 14px);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #11161b;
-    --surface: #1b232b;
-    --text: #edf2f6;
-    --muted: #a5b2bf;
-    --line: #34424f;
-    --accent: #d2a8f0;
-    --accent-text: #1a0d24;
+    --bg: var(--yp-bg, #11161b);
+    --surface: var(--yp-surface, #1b232b);
+    --text: var(--yp-text, #edf2f6);
+    --muted: var(--yp-text-muted, #a5b2bf);
+    --line: var(--yp-border, #34424f);
+    --accent: var(--yp-accent, #d2a8f0);
+    --accent-text: var(--yp-on-accent, #1a0d24);
     --warning-bg: #3a2a08;
-    --warning-text: #ffd98a;
-    --focus: #82b1ff;
+    --warning-text: var(--yp-warning, #ffd98a);
+    --focus: var(--yp-focus, #82b1ff);
     --preview-bg: #2a1e36;
   }
 }
@@ -45,7 +47,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 16px;
   line-height: 1.45;
   padding: 16px;

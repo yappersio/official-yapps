@@ -27,7 +27,7 @@ export function makeUpdate(payload, sender, sequence, seen = [], { carry = false
 }
 
 export class FakePeer {
-  constructor(addr, name, { canWrite = true, deployer = null, host = null } = {}) {
+  constructor(addr, name, { canWrite = true, deployer = null, deployerName = null, host = null } = {}) {
     this.selfAddr = addr;
     this.selfName = name;
     this.canWrite = canWrite;
@@ -36,6 +36,7 @@ export class FakePeer {
       context: "dm",
       canWrite,
       ...(deployer ? { deployer } : {}),
+      ...(deployerName ? { deployerName } : {}),
     };
     this.host =
       host ??

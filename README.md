@@ -47,6 +47,16 @@ live room. Open `/checklist/`, `/tictactoe/`, `/chess/`, `/watch-together/`, `/p
 `pack` is a deterministic ZIP writer: the same source bytes produce the same `.xdc`, and the test
 inflates every entry back and compares it with the source.
 
+## Setup fields
+
+A Yapp that needs values from its sender (a poll's question and answers) declares them as
+`[[yappers.setup]]` tables. When a person sends it, Yappers shows a form built from them, checks the
+values against the bundle's own fields and sends them as the sender's first update,
+`{ "yappersSetup": { "<id>": value } }`. The app trusts it only from `webxdc.yappers.deployer`. Types
+are `text`, `multiline`, `number`, `bool`, `choice` and `list` (of text); see `yapps/poll/manifest.toml`
+and ADR 0069 in the Yappers client for every bound. The manifest reader here supports the array
+tables and one-line inline tables these use.
+
 ## Manifest and update metadata
 
 The standard webxdc keys stay at the top of `manifest.toml`. Yappers-only keys live in one

@@ -1,11 +1,21 @@
 # Poll
 
-A bot-deployed poll. The deployer bot sends the question, the options and the
-counts as its own updates; a member's ballot is a private host call,
-`webxdc.host.call("vote", {option})`, never a public update. The bot publishes
-only counts, so other members do not see how anyone voted (the bot operator
-does). `update.yappers.deployer` names the only author whose state changes are
-accepted, so no client can invent a count or close the poll.
+One question, up to ten answers, two ways to run it.
 
-The sample bot `bots/examples/server-vote` posts it, tallies votes, closes it,
-and sends the result card.
+**Sent by a person.** The Yapps picker shows the poll's setup fields (`[[yappers.setup]]` in
+`manifest.toml`): the question, the answers and one or several answers. The values go out as the
+sender's first update, `{ "yappersSetup": { "question", "options", "mode" } }` (ADR 0069 in the
+Yappers client), and only an update from `webxdc.yappers.deployer` sets the poll up. A vote is a
+shared update, `{ v: 1, kind: "vote", choices: ["o0"], at }`. Each member has one current vote:
+the newest by (`at`, author sequence, author device) counts, so every peer gets the same totals
+whatever the arrival order. A vote naming an unknown answer, or several in a one-answer poll, is
+not counted. No host has to be online: everyone counts the same votes. Votes are public to the
+chat, as the update log is.
+
+**Deployed by a bot.** The bot sends the question, the options and the counts as its own updates;
+a member's ballot is a private host call, `webxdc.host.call("vote", {option})`, never a public
+update. The bot publishes only counts. The sample bot `bots/examples/server-vote` posts it,
+tallies votes, closes it, and sends the result card.
+
+Until either arrives the poll says the sender's Yapp host is offline, naming them with
+`webxdc.yappers.deployerName`.

@@ -4,8 +4,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  CLAIM_COOLDOWN_MS,
   createClaim,
   initialState,
+  keeperClaim,
+  keeperFromLedger,
+  keeperInitial,
+  ledgerPayload,
   publicBalance,
   reduce,
   topBalances,
@@ -66,6 +71,53 @@ test("the app claims a bead and shows the private balance from the bot", async (
   await Promise.resolve();
   await Promise.resolve();
   app.flushFrames();
-  assert.match(nodeText(app.document.getElementById("private")), /private balance: 4/);
+  assert.match(nodeText(app.document.getElementById("private")), /Your balance: 4/);
+  app.restore();
+});
+
+test("the keeper counts each claim once, with a cooldown, and resumes from its own ledger", () => {
+  let keeper = keeperInitial();
+  keeper = keeperClaim(keeper, createClaim("Ada"), "ada", 1, 1_000);
+  keeper = keeperClaim(keeper, createClaim("Ada"), "ada", 2, 2_000);
+  keeper = keeperClaim(keeper, createClaim("Can"), "can", 3, 2_000);
+  keeper = keeperClaim(keeper, createClaim("Ada"), "ada", 4, 1_000 + CLAIM_COOLDOWN_MS);
+  assert.deepEqual(keeper.balances, { ada: 2, can: 1 });
+  assert.equal(keeper.total, 3);
+  assert.equal(keeperClaim(keeper, createClaim(), "ada", 4, 99_000), keeper, "an applied serial is never counted again");
+  const ledger = ledgerPayload(keeper);
+  assert.equal(ledger.upto, 4);
+  const resumed = keeperFromLedger(ledger);
+  assert.deepEqual(resumed.balances, keeper.balances);
+  assert.equal(keeperClaim(resumed, createClaim(), "ada", 3, 99_000), resumed);
+});
+
+test("the sender's own page keeps the ledger and members accept only its ledger", async () => {
+  const HOST = "deniz";
+  const sender = new FakePeer(HOST, "Deniz", { deployer: HOST });
+  const app = await loadApp("../yapps/boncuk/app.js", sender);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sender.sent.length, 1, "the keeper opens the ledger after its replay");
+  assert.equal(sender.sent[0].kind, "ledger");
+  sender.receive(sender.sent[0], { addr: HOST, name: "Deniz" });
+  sender.receive({ v: 1, kind: "ledger", total: 99, claims: 99, balances: { ada: 99 } }, { addr: "ada", name: "Ada" });
+  sender.receive(createClaim("Ada"), { addr: "ada", name: "Ada" });
+  const ledger = sender.sent.at(-1);
+  assert.deepEqual(ledger.balances, { ada: 1 });
+  assert.equal(ledger.total, 1);
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /^0 beads claimed/, "the forged ledger is ignored");
+  app.restore();
+});
+
+test("a member sees that the sender's host is away and reads its balance from the ledger", async () => {
+  const member = new FakePeer("ada", "Ada", { deployer: "deniz", deployerName: "Deniz" });
+  const app = await loadApp("../yapps/boncuk/app.js", member, "fr");
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /L'hôte de la Yapp de Deniz est hors ligne/);
+  member.receive({ v: 1, kind: "ledger", total: 2, claims: 2, balances: { ada: 2 }, last: null, upto: 3 }, { addr: "deniz", name: "Deniz" });
+  app.flushFrames();
+  app.document.getElementById("show").emit("click");
+  assert.match(nodeText(app.document.getElementById("private")), /Ton solde : 2/);
   app.restore();
 });

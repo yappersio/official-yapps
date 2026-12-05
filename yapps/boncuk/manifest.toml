@@ -1,6 +1,6 @@
 # MIT License. Copyright (c) 2026 Yappers contributors.
 name = "Boncuk"
-description = "Claim beads and ask the bot for your balance."
+description = "Claim beads; whoever sent the game keeps the ledger."
 version = "1.0.0"
 source_code_url = "https://github.com/yappersio/yappers-official-yapps"
 
@@ -9,7 +9,8 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/boncuk.update.json"
 auto_update = true
-description = "A bead-claiming game; the bot keeps the ledger and answers a private balance call."
+description = "A bead-claiming game; whoever sent it keeps the ledger, so nobody else can mint beads."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["games", "fun"]
+theme = "app"

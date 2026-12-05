@@ -13,6 +13,7 @@ description = "Play tic-tac-toe with a friend, move by move."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["games"]
+theme = "app"
 
 [yappers.l10n.tr]
 name = "XOX"

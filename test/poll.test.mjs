@@ -5,15 +5,20 @@ import test from "node:test";
 
 import {
   canVote,
+  createVote,
   initialState,
+  myChoices,
+  pollFromSetup,
   reduce,
   results,
+  voterCount,
   withChoice,
 } from "../yapps/poll/logic.js";
 import { loadApp, nodeText } from "./dom.mjs";
 import { FakePeer } from "./host.mjs";
 
 const BOT = "bot";
+const SENDER = "sender";
 const MEMBER = "member";
 
 function pollUpdate(counts = { a: 2, b: 1 }, closed = false) {
@@ -34,7 +39,75 @@ function pollUpdate(counts = { a: 2, b: 1 }, closed = false) {
   };
 }
 
-test("only the deployer's poll updates change the state", () => {
+function setupUpdate(mode = "single", from = SENDER, sequence = 1) {
+  return {
+    payload: { yappersSetup: { question: "Lunch?", options: ["Pizza", "Salad", "Soup"], mode } },
+    yappers: { sender: { addr: from, device: "d1" }, sequence },
+  };
+}
+
+function vote(from, choices, at, sequence = 1, device = "d1") {
+  return {
+    payload: { v: 1, kind: "vote", choices, at },
+    yappers: { sender: { addr: from, device }, sequence },
+  };
+}
+
+test("only the deployer's setup update sets the poll up", () => {
+  const forged = reduce(initialState(), setupUpdate("single", MEMBER), SENDER);
+  assert.equal(forged.ready, false);
+  const state = reduce(initialState(), setupUpdate(), SENDER);
+  assert.equal(state.mode, "setup");
+  assert.equal(state.question, "Lunch?");
+  assert.deepEqual(state.options.map((option) => option.id), ["o0", "o1", "o2"]);
+  assert.equal(pollFromSetup({ question: "Q", options: ["only one"] }), null);
+  assert.equal(pollFromSetup({ question: " ", options: ["a", "b"] }), null);
+  // A bot's count update never mixes into a set-up poll.
+  assert.equal(reduce(state, pollUpdate(), SENDER).mode, "setup");
+});
+
+test("each member's newest vote counts, whatever the arrival order", () => {
+  const updates = [
+    setupUpdate(),
+    vote(MEMBER, ["o0"], 100, 1),
+    vote(MEMBER, ["o1"], 200, 2),
+    vote("other", ["o1"], 150, 1),
+    vote("other", ["o2"], 150, 1, "d2"),
+  ];
+  const forward = updates.reduce((state, update) => reduce(state, update, SENDER), initialState());
+  const backward = [...updates].reverse().reduce((state, update) => reduce(state, update, SENDER), initialState());
+  for (const state of [forward, backward]) {
+    assert.deepEqual(results(state).map((option) => option.count), [0, 1, 1]);
+    assert.equal(voterCount(state), 2);
+    assert.deepEqual(myChoices(state, MEMBER), ["o1"]);
+    assert.deepEqual(myChoices(state, "other"), ["o2"]);
+  }
+});
+
+test("a single-answer poll does not count a vote for several, nor an unknown answer", () => {
+  let state = reduce(initialState(), setupUpdate("single"), SENDER);
+  state = reduce(state, vote(MEMBER, ["o0", "o1"], 1), SENDER);
+  state = reduce(state, vote("other", ["o9"], 1), SENDER);
+  assert.equal(voterCount(state), 0);
+  let multi = reduce(initialState(), setupUpdate("multiple"), SENDER);
+  multi = reduce(multi, vote(MEMBER, ["o0", "o1"], 1), SENDER);
+  assert.deepEqual(results(multi).map((option) => option.count), [1, 1, 0]);
+  assert.equal(results(multi)[0].percent, 100);
+});
+
+test("a vote moves, toggles and takes back", () => {
+  let state = reduce(initialState(), setupUpdate("single"), SENDER);
+  assert.deepEqual(createVote(state, MEMBER, "o1", 5), { v: 1, kind: "vote", choices: ["o1"], at: 5 });
+  state = reduce(state, vote(MEMBER, ["o1"], 5), SENDER);
+  assert.deepEqual(createVote(state, MEMBER, "o1", 6).choices, []);
+  assert.deepEqual(createVote(state, MEMBER, "o2", 6).choices, ["o2"]);
+  let multi = reduce(initialState(), setupUpdate("multiple"), SENDER);
+  multi = reduce(multi, vote(MEMBER, ["o0"], 5), SENDER);
+  assert.deepEqual(createVote(multi, MEMBER, "o2", 6).choices, ["o0", "o2"]);
+  assert.equal(createVote(multi, MEMBER, "o7", 6), null);
+});
+
+test("a bot poll: only the deployer's poll updates change the state", () => {
   const state = initialState();
   const forged = reduce(state, pollUpdate(), MEMBER);
   assert.equal(forged.ready, false);
@@ -47,18 +120,40 @@ test("only the deployer's poll updates change the state", () => {
   const closed = reduce(applied, pollUpdate({ a: 9, b: 1 }, true), BOT);
   assert.equal(closed.closed, true);
   assert.equal(closed.total, 10);
+  const chosen = withChoice(applied, "b");
+  assert.equal(chosen.localVote, "b");
+  assert.equal(chosen.total, 3, "the page never counts its own ballot");
+  assert.equal(canVote(chosen), true);
 });
 
-test("a ballot is the caller's own choice and never changes the counts", () => {
-  let state = reduce(initialState(), pollUpdate(), BOT);
-  assert.equal(canVote(state), true);
-  state = withChoice(state, "b");
-  assert.equal(state.localVote, "b");
-  assert.equal(state.total, 3, "the page never counts its own ballot");
-  assert.equal(canVote(state), true, "a choice may be changed until the close");
+test("before its setup the poll names the sender whose host is away", async () => {
+  const host = new FakePeer(MEMBER, "Ada", { deployer: SENDER, deployerName: "Deniz" });
+  const app = await loadApp("../yapps/poll/app.js", host);
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("empty")), /Deniz's Yapp host is offline/);
+  app.restore();
+  const turkish = await loadApp("../yapps/poll/app.js", host, "tr-TR");
+  assert.match(nodeText(turkish.document.getElementById("empty")), /Deniz adlı kişinin Yapp sunucusu çevrimdışı/);
+  turkish.restore();
 });
 
-test("the poll app asks the bot privately and publishes no ballot", async () => {
+test("a set-up poll sends a shared vote", async () => {
+  const host = new FakePeer(MEMBER, "Ada", { deployer: SENDER });
+  const app = await loadApp("../yapps/poll/app.js", host);
+  host.receive(setupUpdate().payload, { addr: SENDER, name: "Deniz" }, { sequence: 1 });
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("question")), /Lunch/);
+  app.document.getElementById("options").children[1].children[0].emit("click");
+  assert.equal(host.sent.length, 1);
+  assert.equal(host.sent[0].kind, "vote");
+  assert.deepEqual(host.sent[0].choices, ["o1"]);
+  host.receive(host.sent[0], { addr: MEMBER, name: "Ada" });
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /Your vote: Salad · 1 vote/);
+  app.restore();
+});
+
+test("a bot poll asks the bot privately and publishes no ballot", async () => {
   const host = new FakePeer(MEMBER, "Ada", {
     deployer: BOT,
     host: {

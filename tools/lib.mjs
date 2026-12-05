@@ -51,13 +51,15 @@ export function listYapps(root = REPO_ROOT) {
 }
 
 /**
- * Parse the TOML subset a Yapp manifest uses: dotted tables, strings, ints,
- * booleans and arrays of those values. It is deliberately small; the manifest
- * is a flat document plus `[yappers]` and `[yappers.l10n.<language>]`.
+ * Parse the TOML subset a Yapp manifest uses: dotted tables, array tables
+ * (`[[yappers.setup]]`), strings, ints, booleans, one-line arrays and one-line
+ * inline tables of those values. It is deliberately small; the manifest is a
+ * flat document plus `[yappers]`, its setup fields and `[yappers.l10n.<language>]`.
  */
 export function parseManifest(text) {
   const result = {};
   let tablePath = ["top"];
+  let current = null;
   const declaredTables = new Set();
 
   for (const [number, rawLine] of text.replace(/^\uFEFF/, "").split(/\r?\n/).entries()) {
@@ -65,9 +67,24 @@ export function parseManifest(text) {
     if (line === "" || line.startsWith("#")) continue;
 
     if (line.startsWith("[[")) {
-      throw new Error(`line ${number + 1}: array tables are not supported`);
+      const match = /^\[\[([A-Za-z0-9_.-]+)\]\](?:\s*#.*)?$/.exec(line);
+      const path = match ? match[1].split(".") : [];
+      if (!match || path.some((part) => part === "")) {
+        throw new Error(`line ${number + 1}: malformed array table header`);
+      }
+      const parent = tableAt(result, path.slice(0, -1), number + 1);
+      const key = path[path.length - 1];
+      if (parent[key] === undefined) parent[key] = [];
+      if (!Array.isArray(parent[key])) {
+        throw new Error(`line ${number + 1}: ${path.join(".")} is not an array of tables`);
+      }
+      current = {};
+      parent[key].push(current);
+      tablePath = path;
+      continue;
     }
     if (line.startsWith("[")) {
+      current = null;
       const match = /^\[([A-Za-z0-9_.-]+)\](?:\s*#.*)?$/.exec(line);
       if (!match) throw new Error(`line ${number + 1}: malformed table header`);
       tablePath = match[1].split(".");
@@ -86,7 +103,7 @@ export function parseManifest(text) {
     const key = line.slice(0, equals).trim();
     const rest = line.slice(equals + 1).trim();
     if (!/^[A-Za-z0-9_-]+$/.test(key)) throw new Error(`line ${number + 1}: malformed key`);
-    const target = tableAt(result, tablePath, number + 1);
+    const target = current ?? tableAt(result, tablePath, number + 1);
     if (Object.hasOwn(target, key)) {
       throw new Error(`line ${number + 1}: duplicate key ${tablePath.join(".")}.${key}`);
     }
@@ -117,6 +134,9 @@ function tableAt(root, path, line) {
 function parseTomlValue(text, line) {
   if (text.startsWith("[")) {
     return parseTomlArray(text, line);
+  }
+  if (text.startsWith("{")) {
+    return parseTomlInlineTable(text, line);
   }
   if (text.startsWith('"')) {
     let index = 1;
@@ -178,6 +198,38 @@ function parseTomlArray(text, line) {
     throw new Error(`line ${line}: expected a comma or ] in an array`);
   }
   throw new Error(`line ${line}: unterminated array`);
+}
+
+function parseTomlInlineTable(text, line) {
+  const table = {};
+  let index = 1;
+  let expectKey = true;
+  while (index < text.length) {
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] === "}" && (Object.keys(table).length === 0 || !expectKey)) {
+      return { value: table, end: index + 1 };
+    }
+    if (!expectKey) throw new Error(`line ${line}: expected a comma in an inline table`);
+    const key = /^[A-Za-z0-9_-]+/.exec(text.slice(index));
+    if (!key) throw new Error(`line ${line}: malformed inline table key`);
+    index += key[0].length;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] !== "=") throw new Error(`line ${line}: expected = in an inline table`);
+    index += 1;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (Object.hasOwn(table, key[0])) throw new Error(`line ${line}: duplicate key ${key[0]}`);
+    const parsed = parseTomlValue(text.slice(index), line);
+    table[key[0]] = parsed.value;
+    index += parsed.end;
+    while (index < text.length && /\s/.test(text[index])) index += 1;
+    if (text[index] === ",") {
+      index += 1;
+      expectKey = true;
+      continue;
+    }
+    expectKey = false;
+  }
+  throw new Error(`line ${line}: unterminated inline table`);
 }
 
 /** Read and parse one `yapps/<id>/manifest.toml`. */

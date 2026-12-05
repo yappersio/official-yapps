@@ -1,46 +1,173 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// XOX Arena: the deployer bot is the referee. Joins and moves are requests;
-// the bot's "board" update is the only game state this page accepts.
+// XOX Arena: whoever sent it hosts it. A bot referees in its own process; a
+// person who sent it referees from their own open page. Joins and moves are
+// requests; the deployer's "board" update is the only game state this page
+// accepts, so no player can forge a win.
 
 import {
+  boardPayload,
   createJoin,
   createMove,
   initialState,
+  isRequest,
   markJoined,
   playable,
   reduce,
+  refereeApply,
+  refereeInitial,
   selfSeat,
+  updateSender,
 } from "./logic.js";
 
 const COPY = {
-  title: "XOX Arena",
-  subtitle: "The bot referees; nobody can forge a win.",
-  waiting: "Waiting for the referee…",
-  watching: "You are watching this game.",
-  join: "Join game",
-  joined: "You joined. The referee is setting the board.",
-  yourTurn: (symbol) => `Your turn: ${symbol}`,
-  turn: (symbol) => `The referee is waiting for ${symbol.toUpperCase()}.`,
-  won: (symbol) => `${symbol.toUpperCase()} wins.`,
-  draw: "It's a draw.",
-  cell: (row, column, value) =>
-    `Row ${row}, column ${column}: ${value || "empty"}`,
-  readOnly: "This chat is read only here.",
-  sendFailed: "That move could not be sent. Try again.",
-  preview: "Preview — open this app in Yappers to play.",
+  en: {
+    title: "XOX Arena",
+    subtitle: "Whoever sent it referees; nobody can forge a win.",
+    away: (name) => `${name}'s Yapp host is offline. It continues when they are back.`,
+    someone: "The sender",
+    hosting: "You host this game: it moves on while you have it open.",
+    watching: "You are watching this game.",
+    join: "Join game",
+    joined: "You joined. The referee is setting the board.",
+    yourTurn: (symbol) => `Your turn: ${symbol}`,
+    turn: (symbol) => `The referee is waiting for ${symbol.toUpperCase()}.`,
+    won: (symbol) => `${symbol.toUpperCase()} wins.`,
+    draw: "It's a draw.",
+    cell: (row, column, value) => `Row ${row}, column ${column}: ${value || "empty"}`,
+    board: "XOX board",
+    readOnly: "This chat is read only here.",
+    sendFailed: "That move could not be sent. Try again.",
+    preview: "Preview: open this app in Yappers to play.",
+  },
+  tr: {
+    title: "XOX Arena",
+    subtitle: "Gönderen hakemlik yapar; kimse sahte bir galibiyet yazamaz.",
+    away: (name) => `${name} adlı kişinin Yapp sunucusu çevrimdışı. Geri döndüğünde devam eder.`,
+    someone: "Gönderen",
+    hosting: "Bu oyunu sen yürütüyorsun: açık tuttuğun sürece ilerler.",
+    watching: "Bu oyunu izliyorsun.",
+    join: "Oyuna katıl",
+    joined: "Katıldın. Hakem tahtayı hazırlıyor.",
+    yourTurn: (symbol) => `Sıra sende: ${symbol}`,
+    turn: (symbol) => `Hakem ${symbol.toUpperCase()} hamlesini bekliyor.`,
+    won: (symbol) => `${symbol.toUpperCase()} kazandı.`,
+    draw: "Berabere.",
+    cell: (row, column, value) => `Satır ${row}, sütun ${column}: ${value || "boş"}`,
+    board: "XOX tahtası",
+    readOnly: "Bu sohbet burada salt okunur.",
+    sendFailed: "Hamle gönderilemedi. Tekrar dene.",
+    preview: "Önizleme: oynamak için bu uygulamayı Yappers'ta aç.",
+  },
+  de: {
+    title: "XOX Arena",
+    subtitle: "Wer es gesendet hat, ist Schiedsrichter; niemand kann einen Sieg fälschen.",
+    away: (name) => `Der Yapp-Host von ${name} ist offline. Es geht weiter, sobald die Person zurück ist.`,
+    someone: "Der Absender",
+    hosting: "Du leitest dieses Spiel: Es geht weiter, solange du es offen hast.",
+    watching: "Du schaust diesem Spiel zu.",
+    join: "Mitspielen",
+    joined: "Du bist dabei. Der Schiedsrichter stellt das Brett auf.",
+    yourTurn: (symbol) => `Du bist dran: ${symbol}`,
+    turn: (symbol) => `Der Schiedsrichter wartet auf ${symbol.toUpperCase()}.`,
+    won: (symbol) => `${symbol.toUpperCase()} gewinnt.`,
+    draw: "Unentschieden.",
+    cell: (row, column, value) => `Reihe ${row}, Spalte ${column}: ${value || "leer"}`,
+    board: "XOX-Brett",
+    readOnly: "Dieser Chat ist hier schreibgeschützt.",
+    sendFailed: "Der Zug konnte nicht gesendet werden. Versuch es noch einmal.",
+    preview: "Vorschau: Öffne diese App in Yappers, um zu spielen.",
+  },
+  es: {
+    title: "XOX Arena",
+    subtitle: "Quien la envió hace de árbitro; nadie puede falsificar una victoria.",
+    away: (name) => `El anfitrión de la Yapp de ${name} está desconectado. Seguirá cuando vuelva.`,
+    someone: "Quien la envió",
+    hosting: "Tú diriges esta partida: avanza mientras la tengas abierta.",
+    watching: "Estás viendo esta partida.",
+    join: "Unirse",
+    joined: "Te uniste. El árbitro está preparando el tablero.",
+    yourTurn: (symbol) => `Tu turno: ${symbol}`,
+    turn: (symbol) => `El árbitro espera a ${symbol.toUpperCase()}.`,
+    won: (symbol) => `Gana ${symbol.toUpperCase()}.`,
+    draw: "Empate.",
+    cell: (row, column, value) => `Fila ${row}, columna ${column}: ${value || "vacía"}`,
+    board: "Tablero XOX",
+    readOnly: "Este chat es de solo lectura aquí.",
+    sendFailed: "No se pudo enviar la jugada. Inténtalo de nuevo.",
+    preview: "Vista previa: abre esta app en Yappers para jugar.",
+  },
+  fr: {
+    title: "XOX Arena",
+    subtitle: "Qui l'a envoyée arbitre ; personne ne peut truquer une victoire.",
+    away: (name) => `L'hôte de la Yapp de ${name} est hors ligne. Elle reprendra à son retour.`,
+    someone: "L'expéditeur",
+    hosting: "Tu arbitres cette partie : elle avance tant que tu la gardes ouverte.",
+    watching: "Tu regardes cette partie.",
+    join: "Rejoindre",
+    joined: "Tu as rejoint. L'arbitre prépare le plateau.",
+    yourTurn: (symbol) => `À toi : ${symbol}`,
+    turn: (symbol) => `L'arbitre attend ${symbol.toUpperCase()}.`,
+    won: (symbol) => `${symbol.toUpperCase()} gagne.`,
+    draw: "Match nul.",
+    cell: (row, column, value) => `Ligne ${row}, colonne ${column} : ${value || "vide"}`,
+    board: "Plateau XOX",
+    readOnly: "Cette discussion est en lecture seule ici.",
+    sendFailed: "Le coup n'a pas pu être envoyé. Réessaie.",
+    preview: "Aperçu : ouvre cette appli dans Yappers pour jouer.",
+  },
+  "pt-BR": {
+    title: "XOX Arena",
+    subtitle: "Quem enviou é o juiz; ninguém consegue forjar uma vitória.",
+    away: (name) => `O host do Yapp de ${name} está offline. Ele continua quando a pessoa voltar.`,
+    someone: "Quem enviou",
+    hosting: "Você conduz este jogo: ele avança enquanto você o mantém aberto.",
+    watching: "Você está assistindo a este jogo.",
+    join: "Entrar no jogo",
+    joined: "Você entrou. O juiz está preparando o tabuleiro.",
+    yourTurn: (symbol) => `Sua vez: ${symbol}`,
+    turn: (symbol) => `O juiz está esperando ${symbol.toUpperCase()}.`,
+    won: (symbol) => `${symbol.toUpperCase()} venceu.`,
+    draw: "Empate.",
+    cell: (row, column, value) => `Linha ${row}, coluna ${column}: ${value || "vazia"}`,
+    board: "Tabuleiro XOX",
+    readOnly: "Esta conversa é somente leitura aqui.",
+    sendFailed: "Não foi possível enviar a jogada. Tente de novo.",
+    preview: "Prévia: abra este app no Yappers para jogar.",
+  },
 };
+
+/// How long a request may wait for the host's answer before the page says the host is away.
+const AWAY_AFTER_MS = 4_000;
+
+function pickLocale(language) {
+  const tag = String(language || "en").toLowerCase();
+  if (tag.startsWith("pt")) return "pt-BR";
+  const base = tag.split("-")[0];
+  return Object.prototype.hasOwnProperty.call(COPY, base) ? base : "en";
+}
+
+const locale = pickLocale(globalThis.navigator?.language);
+const text = COPY[locale];
+document.documentElement.lang = locale;
 
 const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();
 const deployer = stringOrEmpty(host.yappers?.deployer);
+const deployerName = stringOrEmpty(host.yappers?.deployerName).trim() || text.someone;
 const canWrite = host.yappers ? host.yappers.canWrite !== false : true;
 const identity = {
   addr: host.selfAddr || "local",
   name: host.selfName || "",
 };
+/// This page is the referee: a person sent the arena and this is their page.
+const hosting = live && canWrite && Boolean(deployer) && deployer === identity.addr;
 
 let state = initialState();
+let referee = refereeInitial();
+let published = null;
+let replayed = false;
+let pendingSince = null;
 if (!live) seedPreview();
 
 const title = document.getElementById("title");
@@ -50,11 +177,12 @@ const status = document.getElementById("status");
 const boardNode = document.getElementById("board");
 const join = document.getElementById("join");
 
-title.textContent = COPY.title;
-subtitle.textContent = COPY.subtitle;
-preview.textContent = COPY.preview;
+title.textContent = text.title;
+subtitle.textContent = text.subtitle;
+preview.textContent = text.preview;
 preview.hidden = live;
-join.textContent = COPY.join;
+join.textContent = text.join;
+boardNode.setAttribute("aria-label", text.board);
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -72,29 +200,58 @@ function send(payload, summary) {
   try {
     host.sendUpdate(payload, summary);
   } catch (_) {
-    status.textContent = COPY.sendFailed;
+    status.textContent = text.sendFailed;
     return false;
   }
   return true;
 }
 
+/// A member's request waits for the host's next board; past a few seconds the host is away.
+function request(payload, summary) {
+  if (!send(payload, summary)) return false;
+  if (!hosting && pendingSince === null) {
+    pendingSince = Date.now();
+    const timer = setTimeout(scheduleRender, AWAY_AFTER_MS + 50);
+    timer?.unref?.();
+  }
+  return true;
+}
+
+function hostAway() {
+  if (hosting) return false;
+  if (!state.ready) return true;
+  return pendingSince !== null && Date.now() - pendingSince >= AWAY_AFTER_MS;
+}
+
+/// The referee publishes a board only when it differs from the last one it published.
+function publish() {
+  if (!hosting || !replayed) return;
+  const next = boardPayload(referee);
+  const key = JSON.stringify(next);
+  if (key === published) return;
+  if (send(next, `${identity.name || text.title} · ${text.title}`)) published = key;
+}
+
 function render() {
   const mine = selfSeat(state, identity.addr);
   join.hidden = !live || !canWrite || Boolean(mine) || state.localJoin;
-  if (!state.ready) {
-    status.textContent = COPY.waiting;
+  if (hostAway()) {
+    status.textContent = text.away(deployerName);
+  } else if (!state.ready) {
+    status.textContent = text.hosting;
   } else if (state.result === "draw") {
-    status.textContent = COPY.draw;
+    status.textContent = text.draw;
   } else if (state.result) {
-    status.textContent = COPY.won(state.result);
+    status.textContent = text.won(state.result);
   } else if (!mine) {
-    status.textContent = state.localJoin ? COPY.joined : COPY.watching;
+    status.textContent = state.localJoin ? text.joined : text.watching;
   } else if (state.turn === mine) {
-    status.textContent = COPY.yourTurn(mine);
+    status.textContent = text.yourTurn(mine);
   } else {
-    status.textContent = COPY.turn(state.turn);
+    status.textContent = text.turn(state.turn);
   }
-  if (!canWrite) status.textContent = COPY.readOnly;
+  if (hosting && state.ready && !state.result) status.textContent += ` ${text.hosting}`;
+  if (!canWrite) status.textContent = text.readOnly;
 
   const canPlay = live && canWrite && playable(state, identity.addr);
   boardNode.replaceChildren(
@@ -103,13 +260,10 @@ function render() {
       button.type = "button";
       button.disabled = !canPlay || Boolean(value);
       if (value) button.classList.add(value);
-      button.setAttribute(
-        "aria-label",
-        COPY.cell(Math.floor(cell / 3) + 1, (cell % 3) + 1, value)
-      );
+      button.setAttribute("aria-label", text.cell(Math.floor(cell / 3) + 1, (cell % 3) + 1, value));
       button.addEventListener("click", () => {
         const move = createMove(state, cell);
-        if (move) send(move, `${identity.name || "Player"} · ${COPY.title}`);
+        if (move) request(move, `${identity.name || "Player"} · ${text.title}`);
       });
       return button;
     })
@@ -118,7 +272,7 @@ function render() {
 
 join.addEventListener("click", () => {
   if (!live || !canWrite || state.localJoin) return;
-  if (send(createJoin(), `${identity.name || "Player"} joined ${COPY.title}`)) {
+  if (request(createJoin(), `${identity.name || "Player"} · ${text.title}`)) {
     state = markJoined(state);
     render();
   }
@@ -133,8 +287,24 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
+const listening = host.setUpdateListener((update) => {
+  const payload = update?.payload ?? update;
+  const sender = updateSender(update);
+  if (deployer && sender === deployer && payload?.kind === "board") {
+    pendingSince = null;
+    if (hosting) published = JSON.stringify(boardPayload(reduce(initialState(), update, deployer)));
+  }
   state = reduce(state, update, deployer);
+  if (hosting && isRequest(payload)) {
+    referee = refereeApply(referee, payload, sender);
+    publish();
+  }
+  scheduleRender();
+});
+
+Promise.resolve(listening).then(() => {
+  replayed = true;
+  publish();
   scheduleRender();
 });
 

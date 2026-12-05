@@ -13,6 +13,7 @@ description = "A shared checklist everyone in the chat can tick off."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["productivity"]
+theme = "app"
 
 [yappers.l10n.tr]
 name = "Yapılacaklar"

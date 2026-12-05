@@ -1,11 +1,22 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// The poll engine. A bot deploys the poll and is its only authority: only the
-// deployer's updates carry the question, the options and the counts. A member's
-// vote is a request to the bot, never a state change here, so no client can
-// invent a count or close the poll.
+// The poll engine. A poll runs in one of two modes, chosen by its deployer (the
+// one who sent it, `webxdc.yappers.deployer`):
+//
+// - "setup": a person sent it from the Yapps picker and filled in its setup
+//   fields. The deployer's first update carries them (`yappersSetup`, ADR 0069).
+//   Every member's vote is a shared update, one current vote per member: the
+//   newest by (`at`, author sequence, author device) wins, the same on every
+//   peer whatever the arrival order. Everyone counts the same votes, so no host
+//   has to be online.
+// - "bot": a bot deployed it. Only the bot's updates carry the question, the
+//   options and the counts; a member's ballot is a private host call.
 
 export const VERSION = 1;
+export const MAX_OPTIONS = 10;
+export const MIN_OPTIONS = 2;
+export const MAX_QUESTION = 300;
+export const MAX_OPTION = 120;
 
 function stringOrEmpty(value) {
   return typeof value === "string" ? value : "";
@@ -17,14 +28,18 @@ function countOrZero(value) {
 
 export function initialState() {
   return {
+    mode: null,
     question: "",
     options: [],
+    multiple: false,
     counts: {},
     total: 0,
     closed: false,
     endsAt: null,
     localVote: null,
     ready: false,
+    setupSequence: null,
+    votes: new Map(),
   };
 }
 
@@ -34,23 +49,97 @@ export function updateSender(update) {
   return typeof verified === "string" ? verified : "";
 }
 
-/// Whether `update` is the deployer bot's own authoritative state.
+/// Whether `update` is the deployer's own.
 export function isDeployer(update, deployer) {
   return Boolean(deployer) && updateSender(update) === deployer;
 }
 
+function sequenceOf(update) {
+  const sequence = update?.yappers?.sequence;
+  return typeof sequence === "number" && Number.isFinite(sequence) ? sequence : 0;
+}
+
+function deviceOf(update) {
+  return stringOrEmpty(update?.yappers?.sender?.device);
+}
+
+/// The poll the sender set up, or null when the values do not make a poll.
+export function pollFromSetup(values) {
+  if (!values || typeof values !== "object") return null;
+  const question = stringOrEmpty(values.question).trim().slice(0, MAX_QUESTION);
+  const texts = Array.isArray(values.options)
+    ? values.options.map((text) => stringOrEmpty(text).trim().slice(0, MAX_OPTION)).filter(Boolean)
+    : [];
+  if (!question || texts.length < MIN_OPTIONS) return null;
+  return {
+    question,
+    options: texts.slice(0, MAX_OPTIONS).map((text, index) => ({ id: `o${index}`, text })),
+    multiple: values.mode === "multiple",
+  };
+}
+
+/// Whether vote key `left` is newer than `right`: the sender's clock, then its
+/// author sequence, then its device, so every peer picks the same newest vote.
+function newer(left, right) {
+  if (left.at !== right.at) return left.at > right.at;
+  if (left.sequence !== right.sequence) return left.sequence > right.sequence;
+  return left.device > right.device;
+}
+
+function choicesOf(value) {
+  if (!Array.isArray(value)) return null;
+  const choices = [];
+  for (const choice of value.slice(0, MAX_OPTIONS)) {
+    if (typeof choice === "string" && choice.length <= 32 && !choices.includes(choice)) {
+      choices.push(choice);
+    }
+  }
+  return choices;
+}
+
 export function reduce(state, update, deployer) {
   const payload = update?.payload ?? update;
-  if (!payload || payload.v !== VERSION) return state;
-  if (!isDeployer(update, deployer)) return state;
-  if (payload.kind !== "poll") return state;
+  if (!payload || typeof payload !== "object") return state;
+
+  if (payload.yappersSetup !== undefined) {
+    if (!isDeployer(update, deployer) || state.mode === "bot") return state;
+    const sequence = sequenceOf(update);
+    if (state.mode === "setup" && state.setupSequence !== null && state.setupSequence <= sequence) {
+      return state;
+    }
+    const poll = pollFromSetup(payload.yappersSetup);
+    if (!poll) return state;
+    return { ...state, ...poll, mode: "setup", setupSequence: sequence, ready: true };
+  }
+
+  if (payload.v !== VERSION) return state;
+
+  if (payload.kind === "vote") {
+    const voter = updateSender(update);
+    const choices = choicesOf(payload.choices);
+    if (!voter || choices === null) return state;
+    const key = {
+      at: typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : 0,
+      sequence: sequenceOf(update),
+      device: deviceOf(update),
+    };
+    const held = state.votes.get(voter);
+    if (held && !newer(key, held.key)) return state;
+    // The map is the engine's own; replacing an entry keeps a long replay linear.
+    state.votes.set(voter, { key, choices });
+    return { ...state };
+  }
+
+  if (payload.kind !== "poll" || !isDeployer(update, deployer) || state.mode === "setup") {
+    return state;
+  }
   const options = Array.isArray(payload.options)
     ? payload.options
         .filter((option) => option && typeof option.id === "string" && option.id)
-        .slice(0, 10)
+        .slice(0, MAX_OPTIONS)
         .map((option) => ({
           id: option.id.slice(0, 32),
-          text: stringOrEmpty(option.text).trim().slice(0, 120),
+          text: stringOrEmpty(option.text).trim().slice(0, MAX_OPTION),
         }))
     : [];
   const counts = {};
@@ -60,8 +149,10 @@ export function reduce(state, update, deployer) {
   const total = options.reduce((sum, option) => sum + counts[option.id], 0);
   return {
     ...state,
-    question: stringOrEmpty(payload.question).trim().slice(0, 300),
+    mode: "bot",
+    question: stringOrEmpty(payload.question).trim().slice(0, MAX_QUESTION),
     options,
+    multiple: false,
     counts,
     total,
     closed: payload.closed === true,
@@ -70,21 +161,73 @@ export function reduce(state, update, deployer) {
   };
 }
 
-/// The options with their counts, in the order the bot declared them.
+/// A member's counted choices in a setup poll: only declared options, and one
+/// in a single-answer poll (a vote naming more is not counted).
+function counted(state, choices) {
+  const valid = choices.filter((choice) => state.options.some((option) => option.id === choice));
+  if (!state.multiple && valid.length > 1) return [];
+  return valid;
+}
+
+/// The options with their counts and shares, in the declared order.
 export function results(state) {
+  let counts = state.counts;
+  let total = state.total;
+  if (state.mode === "setup") {
+    counts = Object.fromEntries(state.options.map((option) => [option.id, 0]));
+    total = 0;
+    for (const { choices } of state.votes.values()) {
+      const valid = counted(state, choices);
+      if (valid.length === 0) continue;
+      total += 1;
+      for (const choice of valid) counts[choice] += 1;
+    }
+  }
   return state.options.map((option) => ({
     ...option,
-    count: state.counts[option.id] ?? 0,
-    percent:
-      state.total > 0 ? Math.round(((state.counts[option.id] ?? 0) / state.total) * 100) : 0,
+    count: counts[option.id] ?? 0,
+    percent: total > 0 ? Math.round(((counts[option.id] ?? 0) / total) * 100) : 0,
   }));
+}
+
+/// How many members voted (setup) or how many votes the bot counted (bot).
+export function voterCount(state) {
+  if (state.mode !== "setup") return state.total;
+  let total = 0;
+  for (const { choices } of state.votes.values()) {
+    if (counted(state, choices).length > 0) total += 1;
+  }
+  return total;
+}
+
+/// `self`'s current counted choices in a setup poll.
+export function myChoices(state, self) {
+  const held = state.votes.get(self);
+  return held ? counted(state, held.choices) : [];
 }
 
 export function canVote(state) {
   return state.ready && !state.closed;
 }
 
-/// The caller's own choice, learned only from the bot's private answer.
+/// The vote `self` sends after pressing `optionId`: a single-answer poll moves
+/// the vote (pressing the current choice takes it back), a multi-answer poll
+/// toggles that option.
+export function createVote(state, self, optionId, now = Date.now()) {
+  if (state.mode !== "setup" || !state.options.some((option) => option.id === optionId)) return null;
+  const current = myChoices(state, self);
+  let choices;
+  if (state.multiple) {
+    choices = current.includes(optionId)
+      ? current.filter((choice) => choice !== optionId)
+      : [...current, optionId];
+  } else {
+    choices = current.includes(optionId) ? [] : [optionId];
+  }
+  return { v: VERSION, kind: "vote", choices, at: now };
+}
+
+/// The caller's own choice in a bot poll, learned only from the bot's private answer.
 export function withChoice(state, optionId) {
   return { ...state, localVote: String(optionId).slice(0, 32) };
 }

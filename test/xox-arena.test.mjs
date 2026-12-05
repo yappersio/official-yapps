@@ -4,10 +4,14 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  boardPayload,
+  createJoin,
   createMove,
   initialState,
   playable,
   reduce,
+  refereeApply,
+  refereeInitial,
   selfSeat,
   winnerOf,
 } from "../yapps/xox-arena/logic.js";
@@ -73,5 +77,61 @@ test("the arena app renders the referee board and sends a move", async () => {
   const cell = app.document.getElementById("board").children[4];
   cell.emit("click");
   assert.deepEqual(host.sent, [{ v: 1, type: "move", kind: "move", cell: 4, round: 0 }]);
+  app.restore();
+});
+
+test("the referee seats the first two joiners and plays only legal moves", () => {
+  let referee = refereeInitial();
+  referee = refereeApply(referee, createJoin(), "ada");
+  referee = refereeApply(referee, createJoin(), "ada");
+  referee = refereeApply(referee, createJoin(), "deniz");
+  referee = refereeApply(referee, createJoin(), "late");
+  assert.deepEqual(referee.seats, { x: "ada", o: "deniz" });
+  const before = referee;
+  referee = refereeApply(referee, { v: 1, kind: "move", cell: 0, round: 0 }, "deniz");
+  assert.equal(referee, before, "out of turn");
+  referee = refereeApply(referee, { v: 1, kind: "move", cell: 0, round: 0 }, "late");
+  assert.equal(referee, before, "a spectator never moves");
+  for (const [cell, who] of [[0, "ada"], [3, "deniz"], [1, "ada"], [4, "deniz"], [2, "ada"]]) {
+    referee = refereeApply(referee, { v: 1, kind: "move", cell, round: 0 }, who);
+  }
+  assert.equal(referee.result, "x");
+  assert.equal(refereeApply(referee, { v: 1, kind: "move", cell: 8, round: 0 }, "deniz"), referee);
+});
+
+test("the sender's own page referees and members accept only its board", async () => {
+  const HOST = "deniz";
+  const sender = new FakePeer(HOST, "Deniz", { deployer: HOST });
+  const app = await loadApp("../yapps/xox-arena/app.js", sender);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(sender.sent.length, 1, "the referee opens the board after its replay");
+  assert.equal(sender.sent[0].kind, "board");
+  const deliver = (payload, addr) => sender.receive(payload, { addr, name: addr });
+  deliver(sender.sent[0], HOST);
+  deliver(createJoin(), "ada");
+  assert.deepEqual(sender.sent.at(-1).seats, { x: "ada", o: null });
+  deliver(sender.sent.at(-1), HOST);
+  deliver(createJoin(), HOST);
+  deliver(sender.sent.at(-1), HOST);
+  deliver({ v: 1, kind: "board", board: ["x", "x", "x", null, null, null, null, null, null], seats: { x: "ada", o: HOST }, turn: "o", result: "x", round: 0 }, "ada");
+  deliver({ v: 1, kind: "move", cell: 4, round: 0 }, "ada");
+  const last = sender.sent.at(-1);
+  assert.deepEqual(last.board, [null, null, null, null, "x", null, null, null, null]);
+  assert.equal(last.turn, "o");
+  const count = sender.sent.length;
+  deliver({ v: 1, kind: "move", cell: 4, round: 0 }, "ada");
+  assert.equal(sender.sent.length, count, "an unchanged board is not published again");
+  app.restore();
+});
+
+test("a member whose sender never opened the arena sees that the host is away", async () => {
+  const member = new FakePeer("ada", "Ada", { deployer: "deniz", deployerName: "Deniz" });
+  const app = await loadApp("../yapps/xox-arena/app.js", member, "de");
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /Der Yapp-Host von Deniz ist offline/);
+  member.receive(boardPayload(refereeInitial()), { addr: "deniz", name: "Deniz" });
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /zu/);
   app.restore();
 });

@@ -1,6 +1,6 @@
 # MIT License. Copyright (c) 2026 Yappers contributors.
 name = "Poll"
-description = "A bot-counted poll for a chat."
+description = "A poll for a chat: ask one question, everyone votes."
 version = "1.0.0"
 source_code_url = "https://github.com/yappersio/yappers-official-yapps"
 
@@ -9,7 +9,41 @@ min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/poll.update.json"
 auto_update = true
-description = "Ask one question and let the bot count everyone's vote."
+description = "Ask one question with up to ten answers; everyone in the chat votes and sees the count."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["tools", "social"]
+theme = "app"
+
+# The sender fills these in when sending the poll (ADR 0069). A bot that deploys
+# the poll sends its own question and counts instead.
+[[yappers.setup]]
+id = "question"
+type = "text"
+label = "Question"
+l10n = { tr = "Soru", de = "Frage", es = "Pregunta", fr = "Question", pt-BR = "Pergunta" }
+required = true
+max_length = 300
+
+[[yappers.setup]]
+id = "options"
+type = "list"
+label = "Answers"
+l10n = { tr = "Cevaplar", de = "Antworten", es = "Respuestas", fr = "Réponses", pt-BR = "Respostas" }
+required = true
+min_items = 2
+max_items = 10
+max_length = 120
+
+[[yappers.setup]]
+id = "mode"
+type = "choice"
+label = "Voting"
+l10n = { tr = "Oylama", de = "Abstimmung", es = "Votación", fr = "Vote", pt-BR = "Votação" }
+required = true
+default = "single"
+options = [{ id = "single", label = "One answer", l10n = { tr = "Tek cevap", de = "Eine Antwort", es = "Una respuesta", fr = "Une réponse", pt-BR = "Uma resposta" } }, { id = "multiple", label = "Several answers", l10n = { tr = "Birden çok cevap", de = "Mehrere Antworten", es = "Varias respuestas", fr = "Plusieurs réponses", pt-BR = "Várias respostas" } }]
+
+[yappers.l10n.tr]
+name = "Anket"
+description = "En fazla on cevaplı tek bir soru sor; sohbetteki herkes oy verir ve sonucu görür."
