@@ -38,13 +38,17 @@ compatibility tests:
   update everyone counts, newest vote per member, so no host has to be online. Deployed by a bot,
   only the bot's updates carry the question and the counts and a ballot is a private host call.
 - `xox-arena/` — tic-tac-toe refereed by whoever sent it: a bot in its process, or the person who
-  sent it from their own open page (`webxdc.yappers.deployer === webxdc.selfAddr`). Joins and moves
-  are requests; only the deployer's board update changes the game, so a member cannot forge a win.
-  The bot can play as the opponent.
-- `boncuk/` — a bead-claiming game. Whoever sent it keeps the ledger (a bot, or the sender's open
-  page, which resumes from its own newest ledger); only the deployer's ledger update counts. A bot
-  answers **Show my balance** privately with `webxdc.host.call("balance", {})`; a person's ledger is
-  public and the page reads the balance from it.
+  sent it, from the one device that sent it (`webxdc.yappers.isHost`; the sender's other devices
+  play or watch like anyone). Joins and moves are requests; only the deployer's board update
+  changes the game, so a member cannot forge a win. The bot can play as the opponent.
+- `boncuk/` — a bead-claiming game. Whoever sent it keeps the ledger: a bot, or the sending
+  device's open page (`webxdc.yappers.isHost`). Only the deployer's ledger counts. A person's
+  ledger is a series of revisions (`rev`) that carry the totals and only the changed balances, so
+  it has no member limit; every peer keeps each balance from the highest revision naming it. Each
+  claim is judged at its own `at`, bounded by the keeper's last published point and by now, so
+  claims made while the keeper was away all count when it comes back, and backdating buys nothing.
+  A bot answers **Show my balance** privately with `webxdc.host.call("balance", {})`; a person's
+  ledger is public and the page reads the balance from it.
 
 While a hosted Yapp has no host state yet, or a member's request waits more than four seconds, it
 says "<name>'s Yapp host is offline. It continues when they are back.", naming the sender with

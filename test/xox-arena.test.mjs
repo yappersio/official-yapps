@@ -101,7 +101,7 @@ test("the referee seats the first two joiners and plays only legal moves", () =>
 
 test("the sender's own page referees and members accept only its board", async () => {
   const HOST = "deniz";
-  const sender = new FakePeer(HOST, "Deniz", { deployer: HOST });
+  const sender = new FakePeer(HOST, "Deniz", { deployer: HOST, isHost: true });
   const app = await loadApp("../yapps/xox-arena/app.js", sender);
   await Promise.resolve();
   await Promise.resolve();
@@ -133,5 +133,17 @@ test("a member whose sender never opened the arena sees that the host is away", 
   member.receive(boardPayload(refereeInitial()), { addr: "deniz", name: "Deniz" });
   app.flushFrames();
   assert.match(nodeText(app.document.getElementById("status")), /zu/);
+  app.restore();
+});
+
+test("a sibling device of the sender plays as a member and never referees", async () => {
+  const sibling = new FakePeer("deniz", "Deniz", { deployer: "deniz", deployerName: "Deniz", isHost: false });
+  const app = await loadApp("../yapps/xox-arena/app.js", sibling);
+  await Promise.resolve();
+  await Promise.resolve();
+  sibling.receive(createJoin(), { addr: "ada", name: "Ada" });
+  assert.ok(sibling.sent.every((payload) => payload.kind !== "board"), "no board from a sibling device");
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /Deniz's Yapp host is offline/);
   app.restore();
 });

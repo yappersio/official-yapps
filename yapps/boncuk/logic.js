@@ -1,10 +1,21 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// Boncuk (beads): members ask the bot for a bead, and the deployer bot's ledger
-// update is the only state. A balance is private: it is asked from the bot with
-// `webxdc.host.call("balance", {})`, never read from a shared payload.
+// Boncuk (beads): members ask for a bead, and only the deployer's ledger
+// updates are the state. A bot keeps the ledger in its own process and answers
+// a private balance with `webxdc.host.call("balance", {})`. A person who sent
+// the game keeps it from the one device that sent it (`webxdc.yappers.isHost`).
+//
+// A bot's ledger carries every balance at once. A person's ledger is a series of
+// revisions (`rev`): each carries the totals and only the balances that changed,
+// so no member count is too large for one update. Every peer keeps each
+// member's balance from the highest revision that names it, so arrival order
+// never matters.
 
 export const VERSION = 1;
+export const CLAIM_COOLDOWN_MS = 15_000;
+/// The most changed balances one ledger revision carries: 150 keyed addresses
+/// stay well under the 16 kB update bound. More changes take more revisions.
+export const LEDGER_CHUNK = 150;
 
 function stringOrEmpty(value) {
   return typeof value === "string" ? value : "";
@@ -14,11 +25,22 @@ function countOrZero(value) {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 }
 
+function revOf(payload) {
+  const rev = payload?.rev;
+  return typeof rev === "number" && Number.isInteger(rev) && rev > 0 ? rev : 0;
+}
+
+function validAddr(addr) {
+  return typeof addr === "string" && addr.length > 0 && addr.length <= 128;
+}
+
 export function initialState() {
   return {
     total: 0,
     claims: 0,
     balances: {},
+    revs: {},
+    rev: 0,
     last: null,
     ready: false,
     localClaim: null,
@@ -36,33 +58,62 @@ export function isDeployer(update, deployer) {
   return Boolean(deployer) && updateSender(update) === deployer;
 }
 
+function lastOf(value) {
+  return value && typeof value.addr === "string"
+    ? {
+        addr: value.addr.slice(0, 128),
+        name: stringOrEmpty(value.name).slice(0, 80),
+        amount: countOrZero(value.amount),
+      }
+    : null;
+}
+
+/// Whether a deployer ledger is a person's revision (`rev`) rather than a bot's whole ledger.
+export function isRevision(payload) {
+  return revOf(payload) > 0;
+}
+
 export function reduce(state, update, deployer) {
   const payload = update?.payload ?? update;
   if (!payload || payload.v !== VERSION) return state;
   if (!isDeployer(update, deployer)) return state;
   if (payload.kind !== "ledger") return state;
-  const balances = {};
-  if (payload.balances && typeof payload.balances === "object") {
-    for (const [addr, count] of Object.entries(payload.balances)) {
-      if (typeof addr === "string" && addr.length > 0 && addr.length <= 128) {
-        balances[addr] = countOrZero(count);
+  const rev = revOf(payload);
+  if (rev === 0) {
+    // A bot's whole ledger replaces the previous one.
+    const balances = {};
+    if (payload.balances && typeof payload.balances === "object") {
+      for (const [addr, count] of Object.entries(payload.balances).slice(0, 500)) {
+        if (validAddr(addr)) balances[addr] = countOrZero(count);
       }
-      if (Object.keys(balances).length >= 500) break;
+    }
+    return {
+      ...state,
+      total: countOrZero(payload.total),
+      claims: countOrZero(payload.claims),
+      balances,
+      revs: {},
+      last: lastOf(payload.last),
+      ready: true,
+    };
+  }
+  // A revision: the maps are the engine's own and change in place, so a long
+  // replay stays linear.
+  if (payload.balances && typeof payload.balances === "object") {
+    for (const [addr, count] of Object.entries(payload.balances).slice(0, LEDGER_CHUNK)) {
+      if (validAddr(addr) && (state.revs[addr] ?? 0) < rev) {
+        state.balances[addr] = countOrZero(count);
+        state.revs[addr] = rev;
+      }
     }
   }
+  if (rev <= state.rev) return { ...state, ready: true };
   return {
     ...state,
+    rev,
     total: countOrZero(payload.total),
     claims: countOrZero(payload.claims),
-    balances,
-    last:
-      payload.last && typeof payload.last.addr === "string"
-        ? {
-            addr: payload.last.addr.slice(0, 128),
-            name: stringOrEmpty(payload.last.name).slice(0, 80),
-            amount: countOrZero(payload.last.amount),
-          }
-        : null,
+    last: lastOf(payload.last),
     ready: true,
   };
 }
@@ -78,12 +129,15 @@ export function topBalances(state, limit = 5) {
     .slice(0, limit);
 }
 
-export function createClaim(name = "") {
+/// A claim names its own send time, `at`. The keeper never trusts it past the
+/// bounds it can check (see `keeperClaim`).
+export function createClaim(name = "", now = Date.now()) {
   return {
     v: VERSION,
     type: "claim",
     kind: "claim",
-    op: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    op: `${now.toString(36)}-${Math.random().toString(36).slice(2, 10)}`,
+    at: now,
     ...(name ? { name: String(name).slice(0, 80) } : {}),
   };
 }
@@ -106,65 +160,126 @@ export function withBalanceError(state, code) {
   return { ...state, balance: null, balanceError: String(code || "internal").slice(0, 40) };
 }
 
-// The ledger keeper. A bot keeps it in its own process; when a person sent the
-// game, that person's own open page keeps it (`webxdc.yappers.deployer ===
-// selfAddr`). Its newest ledger update is its memory: it names the last update
-// it applied (`upto`, this device's arrival serial), so a reopened page goes on
-// from there instead of counting old claims again. Members still accept only the
-// deployer's ledger, so nobody else can mint beads.
-
-export const CLAIM_COOLDOWN_MS = 15_000;
-/// The most balances one ledger update carries: 150 keyed addresses stay well
-/// under the 16 kB update bound.
-export const LEDGER_BALANCES = 150;
+// The ledger keeper on the sender's device. Its own revisions are its memory:
+// they name the last update it applied (`upto`, this device's arrival serial),
+// the host time it published at (`at`) and the members still in their cooldown.
+// A reopened page folds its own revisions, then applies every claim that arrived
+// after `upto`, in arrival order.
+//
+// Each claim is judged at its own time, so claims made while the keeper was away
+// count as they would have live. The claim's `at` is the claimer's word, so the
+// keeper bounds it: never before its own last published point (`at`), never
+// before the claimer's previous claim, never after now. Inside those bounds a
+// claimer gains nothing by lying: the cooldown still allows one bead per 15 s of
+// real time since the keeper last published, exactly what an honest claimer
+// gets by claiming the whole time.
 
 export function keeperInitial() {
-  return { total: 0, claims: 0, balances: {}, last: null, upto: 0, recent: {} };
+  return {
+    total: 0,
+    claims: 0,
+    balances: {},
+    revs: {},
+    rev: 0,
+    last: null,
+    upto: 0,
+    at: 0,
+    recent: {},
+    dirty: new Set(),
+  };
 }
 
-/// The keeper as its own newest ledger left it.
-export function keeperFromLedger(payload) {
-  const keeper = keeperInitial();
-  if (!payload || payload.v !== VERSION || payload.kind !== "ledger") return keeper;
-  const state = reduce(initialState(), { payload, yappers: { sender: { addr: "self" } } }, "self");
-  keeper.total = state.total;
-  keeper.claims = state.claims;
-  keeper.balances = { ...state.balances };
-  keeper.last = state.last;
+/// One of the keeper's own revisions, read back while its page replays.
+export function keeperAbsorb(keeper, payload) {
+  const rev = revOf(payload);
+  if (!payload || payload.v !== VERSION || payload.kind !== "ledger" || rev === 0) return keeper;
+  if (payload.balances && typeof payload.balances === "object") {
+    for (const [addr, count] of Object.entries(payload.balances).slice(0, LEDGER_CHUNK)) {
+      if (validAddr(addr) && (keeper.revs[addr] ?? 0) < rev) {
+        keeper.balances[addr] = countOrZero(count);
+        keeper.revs[addr] = rev;
+      }
+    }
+  }
+  // Everything this revision names was published: nothing is waiting to be sent.
+  keeper.dirty.clear();
+  if (rev <= keeper.rev) return keeper;
+  keeper.rev = rev;
+  keeper.total = countOrZero(payload.total);
+  keeper.claims = countOrZero(payload.claims);
+  keeper.last = lastOf(payload.last);
   keeper.upto = countOrZero(payload.upto);
+  keeper.at = countOrZero(payload.at);
+  keeper.recent = {};
+  if (payload.cooldowns && typeof payload.cooldowns === "object") {
+    for (const [addr, at] of Object.entries(payload.cooldowns).slice(0, LEDGER_CHUNK)) {
+      if (validAddr(addr)) keeper.recent[addr] = countOrZero(at);
+    }
+  }
   return keeper;
 }
 
-/// One claim from `sender` at local serial `serial`, applied at `now`.
-export function keeperClaim(keeper, payload, sender, serial, now, name = "") {
-  if (!payload || payload.v !== VERSION || (payload.type ?? payload.kind) !== "claim") return keeper;
-  if (!sender || serial <= keeper.upto) return keeper;
-  const next = { ...keeper, upto: serial };
-  const recent = keeper.recent[sender];
-  if (typeof recent === "number" && now - recent < CLAIM_COOLDOWN_MS) return next;
-  next.balances = { ...keeper.balances, [sender]: (keeper.balances[sender] ?? 0) + 1 };
-  next.recent = { ...keeper.recent, [sender]: now };
-  next.total = keeper.total + 1;
-  next.claims = keeper.claims + 1;
-  next.last = { addr: sender.slice(0, 128), name: stringOrEmpty(name).slice(0, 80), amount: 1 };
-  return next;
+/// The time the keeper judges a claim at: the claimer's own `at`, bounded by
+/// what the keeper can trust.
+export function claimTime(keeper, payload, sender, now) {
+  const said = typeof payload?.at === "number" && Number.isFinite(payload.at) ? payload.at : now;
+  const floor = Math.max(keeper.at, keeper.recent[sender] ?? 0);
+  return Math.min(Math.max(said, floor), now);
 }
 
-/// The ledger update the keeper publishes: the largest balances first.
-export function ledgerPayload(keeper) {
-  const balances = Object.fromEntries(
-    Object.entries(keeper.balances)
-      .sort((left, right) => right[1] - left[1] || (left[0] < right[0] ? -1 : 1))
-      .slice(0, LEDGER_BALANCES)
+/// One claim from `sender` at local serial `serial`, judged at `now` (the host's clock).
+export function keeperClaim(keeper, payload, sender, serial, now, name = "") {
+  if (!payload || payload.v !== VERSION || (payload.type ?? payload.kind) !== "claim") return keeper;
+  if (!validAddr(sender) || serial <= keeper.upto) return keeper;
+  keeper.upto = serial;
+  const at = claimTime(keeper, payload, sender, now);
+  const previous = keeper.recent[sender];
+  if (typeof previous === "number" && at - previous < CLAIM_COOLDOWN_MS) return keeper;
+  keeper.recent[sender] = at;
+  keeper.balances[sender] = (keeper.balances[sender] ?? 0) + 1;
+  keeper.dirty.add(sender);
+  keeper.total += 1;
+  keeper.claims += 1;
+  keeper.last = { addr: sender.slice(0, 128), name: stringOrEmpty(name).slice(0, 80), amount: 1 };
+  return keeper;
+}
+
+/// The revisions the keeper publishes at `now`: the changed balances in chunks,
+/// at least one revision, the cooldowns that still run in the last one.
+/// Returns [] when no balance changed since the last published revision: a
+/// refused claim is judged the same way again after a reopen, so it needs none.
+export function keeperRevisions(keeper, now) {
+  if (keeper.rev > 0 && keeper.dirty.size === 0) return [];
+  const changed = [...keeper.dirty].sort();
+  const chunks = [];
+  for (let start = 0; start < changed.length; start += LEDGER_CHUNK) {
+    chunks.push(changed.slice(start, start + LEDGER_CHUNK));
+  }
+  if (chunks.length === 0) chunks.push([]);
+  const cooldowns = Object.fromEntries(
+    Object.entries(keeper.recent)
+      .filter(([, at]) => now - at < CLAIM_COOLDOWN_MS)
+      .sort((left, right) => right[1] - left[1])
+      .slice(0, LEDGER_CHUNK)
   );
-  return {
-    v: VERSION,
-    type: "ledger",
-    kind: "ledger",
-    total: keeper.total,
-    claims: keeper.claims,
-    balances,
-    last: keeper.last,
-    upto: keeper.upto,
-  };
+  const revisions = chunks.map((addrs, index) => {
+    keeper.rev += 1;
+    for (const addr of addrs) keeper.revs[addr] = keeper.rev;
+    return {
+      v: VERSION,
+      type: "ledger",
+      kind: "ledger",
+      rev: keeper.rev,
+      total: keeper.total,
+      claims: keeper.claims,
+      balances: Object.fromEntries(addrs.map((addr) => [addr, keeper.balances[addr]])),
+      last: keeper.last,
+      upto: keeper.upto,
+      at: now,
+      ...(index === chunks.length - 1 ? { cooldowns } : {}),
+    };
+  });
+  keeper.dirty.clear();
+  keeper.at = now;
+  return revisions;
 }

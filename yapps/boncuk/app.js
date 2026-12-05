@@ -2,16 +2,18 @@
 //
 // Boncuk: claim a bead and see the shared ledger. Whoever sent the game keeps
 // the ledger: a bot in its own process (and it answers a private balance call),
-// or the person who sent it, from their own open page. Only the deployer's
+// or the person who sent it, from the one device that sent it
+// (`webxdc.yappers.isHost`; a sibling device of the sender is a member). Only the deployer's
 // ledger update counts, so nobody else can mint beads.
 
 import {
   createClaim,
   initialState,
+  isRevision,
+  keeperAbsorb,
   keeperClaim,
-  keeperFromLedger,
   keeperInitial,
-  ledgerPayload,
+  keeperRevisions,
   markClaimed,
   publicBalance,
   reduce,
@@ -161,12 +163,11 @@ const identity = {
   addr: host.selfAddr || "local",
   name: host.selfName || "",
 };
-/// This page keeps the ledger: a person sent the game and this is their page.
-const hosting = live && canWrite && Boolean(deployer) && deployer === identity.addr;
+/// This page keeps the ledger: the host says this exact device sent the game.
+const hosting = live && canWrite && host.yappers?.isHost === true;
 
 let state = initialState();
 let keeper = keeperInitial();
-let published = null;
 let replayed = false;
 let pendingSince = null;
 let botMode = false;
@@ -257,13 +258,12 @@ function send(payload, summary) {
   }
 }
 
-/// The keeper publishes a ledger only when it differs from its last one.
+/// The keeper publishes a revision only when a balance changed (or it never published).
 function publish() {
   if (!hosting || !replayed) return;
-  const next = ledgerPayload(keeper);
-  const key = JSON.stringify(next);
-  if (key === published) return;
-  if (send(next, `${text.title}: ${text.total(keeper.total)}`)) published = key;
+  for (const revision of keeperRevisions(keeper, Date.now())) {
+    if (!send(revision, `${text.title}: ${text.total(keeper.total)}`)) return;
+  }
 }
 
 claim.addEventListener("click", () => {
@@ -313,12 +313,10 @@ const listening = host.setUpdateListener((update) => {
   const sender = updateSender(update);
   if (deployer && sender === deployer && payload?.kind === "ledger") {
     pendingSince = null;
-    // A ledger without `upto` comes from a bot's own bookkeeping.
-    botMode = !Object.prototype.hasOwnProperty.call(payload, "upto");
-    if (hosting && !replayed) {
-      keeper = keeperFromLedger(payload);
-      published = JSON.stringify(ledgerPayload(keeper));
-    }
+    // A whole ledger (no `rev`) comes from a bot's own bookkeeping.
+    botMode = !isRevision(payload);
+    // While the page replays, its own revisions are the keeper's memory.
+    if (hosting && !replayed) keeper = keeperAbsorb(keeper, payload);
   }
   state = reduce(state, update, deployer);
   if (hosting) {

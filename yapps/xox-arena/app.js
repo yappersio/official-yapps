@@ -1,7 +1,8 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
 // XOX Arena: whoever sent it hosts it. A bot referees in its own process; a
-// person who sent it referees from their own open page. Joins and moves are
+// person who sent it referees from the one device that sent it
+// (`webxdc.yappers.isHost`). Joins and moves are
 // requests; the deployer's "board" update is the only game state this page
 // accepts, so no player can forge a win.
 
@@ -160,8 +161,9 @@ const identity = {
   addr: host.selfAddr || "local",
   name: host.selfName || "",
 };
-/// This page is the referee: a person sent the arena and this is their page.
-const hosting = live && canWrite && Boolean(deployer) && deployer === identity.addr;
+/// This page is the referee: the host says this exact device sent the arena. A sibling
+/// device of the sender is a player or a viewer like anyone else.
+const hosting = live && canWrite && host.yappers?.isHost === true;
 
 let state = initialState();
 let referee = refereeInitial();
