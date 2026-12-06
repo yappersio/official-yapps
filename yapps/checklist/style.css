@@ -177,7 +177,7 @@ body {
   align-self: start;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--yp-radius-control, 8px);
   color: var(--danger);
   cursor: pointer;
   font-size: 1.25rem;

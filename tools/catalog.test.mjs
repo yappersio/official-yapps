@@ -57,7 +57,19 @@ function catalogFile(apps, generation = 1) {
   return { generation, apps };
 }
 
-const SAMPLE_IDS = ["boncuk", "checklist", "chess", "poll", "tictactoe", "watch-together", "xox-arena"];
+const SAMPLE_IDS = [
+  "boncuk",
+  "checklist",
+  "chess",
+  "dice",
+  "guess",
+  "poll",
+  "tictactoe",
+  "watch-together",
+  "when",
+  "whiteboard",
+  "xox-arena",
+];
 
 function checklistApp() {
   const app = buildCatalog(REPO_ROOT).apps.find((entry) => entry.id === "checklist");

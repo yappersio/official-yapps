@@ -11,6 +11,7 @@
   --line: var(--yp-border, #c9d2db);
   --accent: var(--yp-accent, #6a2a8f);
   --accent-text: var(--yp-on-accent, #ffffff);
+  --video-bg: #000;
   --warning-bg: #fff1d6;
   --warning-text: var(--yp-warning, #6b4300);
   --focus: var(--yp-focus, #1565c0);
@@ -90,7 +91,7 @@ body {
 .video {
   width: 100%;
   aspect-ratio: 16 / 9;
-  background: #000;
+  background: var(--video-bg);
   border-radius: var(--radius);
 }
 
@@ -109,7 +110,7 @@ button,
 select {
   font: inherit;
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--surface);
   color: var(--text);

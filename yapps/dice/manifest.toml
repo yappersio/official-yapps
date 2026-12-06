@@ -1,0 +1,37 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Dice & picker"
+description = "Roll dice, flip a coin, pick someone, make teams."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/dice.update.json"
+auto_update = true
+description = "Roll dice, flip a coin, pick a random member or option and split the chat into teams. The sender's device draws every result, so nobody can fake a roll."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["games", "tools", "fun"]
+theme = "app"
+
+# Optional. The sender may give the picker a standing list; members can still type their own.
+[[yappers.setup]]
+id = "title"
+type = "text"
+label = "Title"
+l10n = { tr = "Başlık", de = "Titel", es = "Título", fr = "Titre", pt-BR = "Título" }
+max_length = 80
+
+[[yappers.setup]]
+id = "options"
+type = "list"
+label = "Options to pick from"
+l10n = { tr = "Seçilecek seçenekler", de = "Auswahlmöglichkeiten", es = "Opciones para elegir", fr = "Options à tirer", pt-BR = "Opções para sortear" }
+min_items = 0
+max_items = 30
+max_length = 60
+
+[yappers.l10n.tr]
+name = "Zar ve seçici"
+description = "Zar at, yazı tura at, birini seç, takımlara böl."

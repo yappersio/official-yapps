@@ -1,0 +1,25 @@
+<!doctype html>
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Whiteboard</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1 id="title">Whiteboard</h1>
+      </header>
+      <p id="preview" class="preview" hidden></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <div id="board" class="board"></div>
+      <div id="tools" class="row" role="group"></div>
+      <div id="colours" class="row" role="group"></div>
+      <div id="sizes" class="row" role="group"></div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

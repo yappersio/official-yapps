@@ -50,9 +50,25 @@ compatibility tests:
   A bot answers **Show my balance** privately with `webxdc.host.call("balance", {})`; a person's
   ledger is public and the page reads the balance from it.
 
+- `whiteboard/` — a shared drawing board. Live strokes go on the realtime channel (previews only);
+  finished strokes are batched shared updates (at most 40 strokes and 12,000 bytes each), painted in
+  (clock, author, id) order so every device shows one picture in any arrival order. Undo takes back
+  the author's own last path; clear is the sender's alone and works by epoch, so a stroke drawn at
+  the same moment as a clear is cleared everywhere.
+- `dice/` — dice (`NdM`), a coin, a random member or option and teams. Whoever sent it is the host:
+  members send requests, the host's page draws the numbers (crypto, no modulo bias) and publishes
+  results with the asker's verified address; members accept results only from the deployer, and a
+  request is never rolled twice, also across a host reopen.
+- `when/` — a meet time planner. The sender sets the title, days and daily hours; members mark
+  half-hour units (absolute instants), the newest mark per member wins in any arrival order, and a
+  heatmap and best times show in each viewer's own time zone. No host has to be online.
+- `guess/` — draw and guess. The sender's page hosts (seats, drawer rotation, clock, score, judging);
+  the drawer draws on the realtime channel. There is no private channel to one member, so the secret
+  word uses commit-reveal: only a salted SHA-256 commitment is shared until the round ends.
+
 While a hosted Yapp has no host state yet, or a member's request waits more than four seconds, it
 says "<name>'s Yapp host is offline. It continues when they are back.", naming the sender with
-`webxdc.yappers.deployerName`. Poll, XOX Arena and Boncuk speak English, Turkish, German, Spanish,
+`webxdc.yappers.deployerName`. Poll, XOX Arena, Boncuk, Whiteboard, Dice & picker, Meet time planner and Draw & guess speak English, Turkish, German, Spanish,
 French and Brazilian Portuguese.
 
 Every official Yapp sets `[yappers] theme = "app"` and styles itself with `var(--yp-*, fallback)`:
@@ -76,7 +92,7 @@ joins it plays with; a join that arrives later is a spectator.
 
 The apps also honor the Yappers `webxdc.yappers.canWrite` flag: a read-only member gets a read-only
 list or board. `webxdc.yappers.deployer` is the deployer's per-instance keyed address; the
-referee-style apps (`poll`, `xox-arena`, `boncuk`, and `chess` once its referee has published)
+referee-style apps (`poll`, `xox-arena`, `boncuk`, `dice`, `guess`, and `chess` once its referee has published)
 accept state only from that author.
 `webxdc.host.call(method, params)` asks that deployer bot and resolves with its private result;
 `boncuk` uses it for **Show my balance**.

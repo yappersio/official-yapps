@@ -289,6 +289,81 @@ function chessIcon() {
   return encodePng(OUTPUT, OUTPUT, downsample(canvas));
 }
 
+function whiteboardIcon() {
+  const canvas = new Canvas(SIZE);
+  const slate = [34, 40, 49, 255];
+  const paper = [246, 244, 238, 255];
+  const blue = [58, 124, 230, 255];
+  const red = [226, 85, 76, 255];
+  const green = [72, 178, 118, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, slate);
+  canvas.roundRect(64, 80, 384, 300, 24, paper);
+  for (const [x0, y0, x1, y1] of [[110, 300, 190, 190], [190, 190, 260, 290], [260, 290, 330, 170]]) {
+    canvas.line(x0, y0, x1, y1, 18, blue);
+  }
+  canvas.circle(380, 250, 40, 16, red);
+  canvas.line(110, 340, 300, 340, 14, green);
+  // The tray under the board and a pen lying on it.
+  canvas.roundRect(96, 392, 320, 22, 11, [150, 156, 166, 255]);
+  canvas.line(300, 403, 380, 403, 14, red);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
+function diceIcon() {
+  const canvas = new Canvas(SIZE);
+  const plum = [74, 44, 110, 255];
+  const white = [255, 255, 255, 255];
+  const ink = [38, 28, 56, 255];
+  const gold = [240, 190, 70, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, plum);
+  // Two dice, one turned: five and three.
+  canvas.roundRect(76, 120, 190, 190, 36, white);
+  for (const [x, y] of [[116, 160], [226, 160], [171, 215], [116, 270], [226, 270]]) canvas.circle(x, y, 9, 18, ink);
+  canvas.roundRect(246, 250, 190, 190, 36, gold);
+  for (const [x, y] of [[286, 290], [341, 345], [396, 400]]) canvas.circle(x, y, 9, 18, ink);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
+function whenIcon() {
+  const canvas = new Canvas(SIZE);
+  const navy = [26, 52, 92, 255];
+  const white = [255, 255, 255, 255];
+  const heat = [[90, 196, 170, 255], [60, 150, 140, 255], [255, 255, 255, 40]];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, navy);
+  canvas.roundRect(72, 96, 368, 332, 28, white);
+  canvas.rect(72, 96, 368, 64, [232, 134, 74, 255]);
+  const levels = [
+    [2, 1, 0, 1],
+    [1, 2, 2, 0],
+    [0, 2, 2, 1],
+  ];
+  levels.forEach((row, y) => {
+    row.forEach((level, x) => {
+      const color = level === 0 ? [226, 232, 240, 255] : level === 1 ? heat[0] : heat[1];
+      canvas.roundRect(100 + x * 82, 184 + y * 74, 68, 60, 10, color);
+    });
+  });
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
+function guessIcon() {
+  const canvas = new Canvas(SIZE);
+  const teal = [18, 92, 102, 255];
+  const white = [255, 255, 255, 255];
+  const sun = [250, 204, 80, 255];
+  const coral = [240, 112, 96, 255];
+  canvas.roundRect(0, 0, SIZE, SIZE, 112, teal);
+  canvas.roundRect(76, 84, 360, 260, 28, white);
+  canvas.line(120, 290, 200, 160, 16, coral);
+  canvas.line(200, 160, 270, 270, 16, coral);
+  canvas.line(270, 270, 340, 140, 16, coral);
+  canvas.circle(372, 180, 26, 14, sun);
+  // A pencil under the board.
+  canvas.line(190, 440, 330, 372, 30, sun);
+  canvas.line(150, 458, 190, 440, 16, white);
+  return encodePng(OUTPUT, OUTPUT, downsample(canvas));
+}
+
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
 writeFileSync(join(samples, "checklist", "icon.png"), checklistIcon());
@@ -298,3 +373,7 @@ writeFileSync(join(samples, "poll", "icon.png"), pollIcon());
 writeFileSync(join(samples, "boncuk", "icon.png"), boncukIcon());
 writeFileSync(join(samples, "xox-arena", "icon.png"), xoxArenaIcon());
 writeFileSync(join(samples, "chess", "icon.png"), chessIcon());
+writeFileSync(join(samples, "whiteboard", "icon.png"), whiteboardIcon());
+writeFileSync(join(samples, "dice", "icon.png"), diceIcon());
+writeFileSync(join(samples, "when", "icon.png"), whenIcon());
+writeFileSync(join(samples, "guess", "icon.png"), guessIcon());

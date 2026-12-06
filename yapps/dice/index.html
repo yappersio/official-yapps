@@ -1,0 +1,54 @@
+<!doctype html>
+<!-- MIT License. Copyright (c) 2026 Yappers contributors. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Dice &amp; picker</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <h1 id="title">Dice &amp; picker</h1>
+      </header>
+      <p id="preview" class="preview" hidden></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <p id="away" class="away" role="status" hidden></p>
+      <section class="group" aria-labelledby="dice-title">
+        <h2 id="dice-title"></h2>
+        <div class="row">
+          <select id="dice-count" class="field" aria-label="Dice"></select>
+          <select id="dice-sides" class="field" aria-label="Sides"></select>
+          <input id="dice-custom" class="field grow" type="text" maxlength="8" />
+          <button id="roll" class="btn primary" type="button"></button>
+        </div>
+      </section>
+      <section class="group" aria-labelledby="coin-title">
+        <h2 id="coin-title"></h2>
+        <div class="row"><button id="coin" class="btn primary" type="button"></button></div>
+      </section>
+      <section class="group" aria-labelledby="pick-title">
+        <h2 id="pick-title"></h2>
+        <div class="row">
+          <input id="pick-options" class="field grow" type="text" maxlength="400" />
+        </div>
+        <div class="row">
+          <button id="pick-option" class="btn primary" type="button"></button>
+          <button id="pick-member" class="btn" type="button"></button>
+        </div>
+      </section>
+      <section class="group" aria-labelledby="teams-title">
+        <h2 id="teams-title"></h2>
+        <div class="row">
+          <select id="team-count" class="field" aria-label="Teams"></select>
+          <button id="teams-options" class="btn primary" type="button"></button>
+          <button id="teams-member" class="btn" type="button"></button>
+        </div>
+      </section>
+      <ul id="log" class="log"></ul>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Meet time planner"
+description = "Find a time that works for everyone in the chat."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/when.update.json"
+auto_update = true
+description = "Pick a range of days and daily hours; everyone marks when they are free and a heatmap shows the best times, in each person's own time zone."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["productivity", "social"]
+theme = "app"
+
+# The sender fills these in when sending the planner (ADR 0069).
+[[yappers.setup]]
+id = "title"
+type = "text"
+label = "What are you planning?"
+l10n = { tr = "Ne planlıyorsunuz?", de = "Was plant ihr?", es = "¿Qué planean?", fr = "Que planifiez-vous ?", pt-BR = "O que vocês estão planejando?" }
+required = true
+max_length = 80
+
+[[yappers.setup]]
+id = "start"
+type = "text"
+label = "First day (YYYY-MM-DD, empty for today)"
+l10n = { tr = "İlk gün (YYYY-AA-GG, boşsa bugün)", de = "Erster Tag (JJJJ-MM-TT, leer für heute)", es = "Primer día (AAAA-MM-DD, vacío para hoy)", fr = "Premier jour (AAAA-MM-JJ, vide pour aujourd'hui)", pt-BR = "Primeiro dia (AAAA-MM-DD, vazio para hoje)" }
+max_length = 10
+
+[[yappers.setup]]
+id = "end"
+type = "text"
+label = "Last day (YYYY-MM-DD) or number of days"
+l10n = { tr = "Son gün (YYYY-AA-GG) ya da gün sayısı", de = "Letzter Tag (JJJJ-MM-TT) oder Anzahl Tage", es = "Último día (AAAA-MM-DD) o número de días", fr = "Dernier jour (AAAA-MM-JJ) ou nombre de jours", pt-BR = "Último dia (AAAA-MM-DD) ou número de dias" }
+max_length = 10
+
+[[yappers.setup]]
+id = "from_hour"
+type = "number"
+label = "Daily window starts at (hour)"
+l10n = { tr = "Günlük aralık başlangıcı (saat)", de = "Tagesfenster beginnt um (Stunde)", es = "La ventana diaria empieza a las (hora)", fr = "La plage quotidienne commence à (heure)", pt-BR = "A janela diária começa às (hora)" }
+min = 0
+max = 23
+integer = true
+default = 9
+
+[[yappers.setup]]
+id = "to_hour"
+type = "number"
+label = "Daily window ends at (hour)"
+l10n = { tr = "Günlük aralık bitişi (saat)", de = "Tagesfenster endet um (Stunde)", es = "La ventana diaria termina a las (hora)", fr = "La plage quotidienne finit à (heure)", pt-BR = "A janela diária termina às (hora)" }
+min = 1
+max = 24
+integer = true
+default = 21
+
+[[yappers.setup]]
+id = "slot"
+type = "choice"
+label = "Slot length"
+l10n = { tr = "Dilim uzunluğu", de = "Länge eines Zeitfensters", es = "Duración de cada bloque", fr = "Durée d'un créneau", pt-BR = "Duração de cada bloco" }
+default = "h1"
+options = [{ id = "h1", label = "1 hour", l10n = { tr = "1 saat", de = "1 Stunde", es = "1 hora", fr = "1 heure", pt-BR = "1 hora" } }, { id = "m30", label = "30 minutes", l10n = { tr = "30 dakika", de = "30 Minuten", es = "30 minutos", fr = "30 minutes", pt-BR = "30 minutos" } }]
+
+[yappers.l10n.tr]
+name = "Buluşma planlayıcı"
+description = "Sohbetteki herkese uyan bir zaman bul."

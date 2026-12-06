@@ -14,10 +14,10 @@
   --danger: var(--yp-danger, #b3261e);
   --focus: var(--yp-focus, #1565c0);
   --preview-bg: #e3e9f4;
-  --light-square: #eee6d3;
-  --dark-square: #8a6f52;
-  --coord-on-light: #6f5940;
-  --coord-on-dark: #f2ead8;
+  --light-square: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --dark-square: color-mix(in srgb, var(--accent) 62%, var(--surface));
+  --coord-on-light: var(--text);
+  --coord-on-dark: var(--accent-text);
   --white-piece: #ffffff;
   --white-edge: #1b1b1b;
   --black-piece: #161616;
@@ -41,10 +41,10 @@
     --danger: var(--yp-danger, #ff8a80);
     --focus: var(--yp-focus, #82b1ff);
     --preview-bg: #1d2a3e;
-    --light-square: #b9a888;
-    --dark-square: #6b5440;
-    --coord-on-light: #4a3a28;
-    --coord-on-dark: #eadfc8;
+    --light-square: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    --dark-square: color-mix(in srgb, var(--accent) 62%, var(--surface));
+    --coord-on-light: var(--text);
+    --coord-on-dark: var(--accent-text);
   }
 }
 
@@ -115,7 +115,7 @@ body {
 .board {
   aspect-ratio: 1;
   border: 2px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   display: grid;
   grid-template-columns: repeat(8, 1fr);
   grid-template-rows: repeat(8, 1fr);
@@ -209,7 +209,7 @@ body {
 }
 
 .coord {
-  font-family: system-ui, sans-serif;
+  font-family: var(--font);
   font-size: clamp(0.55rem, 2.4vw, 0.75rem);
   font-weight: 700;
   pointer-events: none;
@@ -262,7 +262,7 @@ body {
 .promote {
   background: var(--light-square);
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius);
   cursor: pointer;
   font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", system-ui, sans-serif;
   font-size: 2rem;

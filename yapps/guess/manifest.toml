@@ -1,0 +1,50 @@
+# MIT License. Copyright (c) 2026 Yappers contributors.
+name = "Draw & guess"
+description = "A draw-and-guess party game for the chat."
+version = "1.0.0"
+source_code_url = "https://github.com/yappersio/yappers-official-yapps"
+
+[yappers]
+min_api = 1
+version = "1.0.0"
+update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/guess.update.json"
+auto_update = true
+description = "Take turns drawing a secret word while the others guess it. The sender's device runs the game and keeps score; the word stays secret until the round ends."
+author = "Yappers"
+homepage = "https://yappers.io/yapps/"
+categories = ["games", "fun", "social"]
+theme = "app"
+
+# The sender sets these when sending the game (ADR 0069).
+[[yappers.setup]]
+id = "language"
+type = "choice"
+label = "Word language"
+l10n = { tr = "Kelime dili", de = "Sprache der Wörter", es = "Idioma de las palabras", fr = "Langue des mots", pt-BR = "Idioma das palavras" }
+required = true
+default = "en"
+options = [{ id = "en", label = "English" }, { id = "tr", label = "Türkçe" }, { id = "de", label = "Deutsch" }, { id = "es", label = "Español" }, { id = "fr", label = "Français" }, { id = "pt", label = "Português (Brasil)" }]
+
+[[yappers.setup]]
+id = "rounds"
+type = "number"
+label = "Rounds"
+l10n = { tr = "Tur sayısı", de = "Runden", es = "Rondas", fr = "Manches", pt-BR = "Rodadas" }
+min = 1
+max = 30
+integer = true
+default = 6
+
+[[yappers.setup]]
+id = "seconds"
+type = "number"
+label = "Seconds to draw"
+l10n = { tr = "Çizim süresi (saniye)", de = "Sekunden zum Zeichnen", es = "Segundos para dibujar", fr = "Secondes pour dessiner", pt-BR = "Segundos para desenhar" }
+min = 20
+max = 300
+integer = true
+default = 90
+
+[yappers.l10n.tr]
+name = "Çiz ve tahmin et"
+description = "Sohbet için çizim ve tahmin oyunu."

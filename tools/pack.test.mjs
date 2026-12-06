@@ -13,7 +13,7 @@ import { buildXdc, collectFiles } from "./pack.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const samples = join(here, "..", "yapps");
-const apps = ["checklist", "tictactoe", "chess", "watch-together"];
+const apps = ["checklist", "tictactoe", "chess", "watch-together", "whiteboard", "dice", "when", "guess"];
 
 function readZip(buffer) {
   let end = -1;

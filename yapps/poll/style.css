@@ -76,7 +76,7 @@ body {
 .choice.chosen { background: var(--accent-soft); border-color: var(--accent); }
 .choice:disabled { cursor: default; opacity: 0.7; }
 .choice .count { color: var(--muted); font-variant-numeric: tabular-nums; }
-.track { background: var(--track); border-radius: 999px; height: 6px; overflow: hidden; }
+.track { background: var(--track); border-radius: var(--yp-radius-pill, 999px); height: 6px; overflow: hidden; }
 .bar { background: var(--accent); display: block; height: 100%; width: 0; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) {
