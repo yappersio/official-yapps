@@ -127,38 +127,99 @@ export function playable(state, self) {
 // published. Members still accept only the deployer's boards, so nobody else can
 // forge a win.
 
+/// A seat whose player has sent nothing for this long is free for someone who wants to play: a
+/// player who left the chat must not keep a seat forever.
+export const SEAT_IDLE_MS = 10 * 60 * 1000;
+
 export function refereeInitial() {
   return {
     board: Array(9).fill(null),
     seats: { x: null, o: null },
+    // When each seated player last sent the referee a request, by the referee's own clock (never a
+    // claim a player makes), or null before the referee saw one.
+    activity: { x: null, o: null },
     turn: "x",
     result: null,
     round: 0,
   };
 }
 
-/// One request from `sender` (a host-verified address) applied to the referee's state.
-export function refereeApply(referee, payload, sender) {
+function seatOf(referee, sender) {
+  if (referee.seats.x === sender) return "x";
+  if (referee.seats.o === sender) return "o";
+  return null;
+}
+
+function nextRound(referee, seats, activity) {
+  return {
+    board: Array(9).fill(null),
+    seats,
+    activity,
+    turn: "x",
+    result: null,
+    round: referee.round + 1,
+  };
+}
+
+/// One request from `sender` (a host-verified address) applied to the referee's state. `now` is the
+/// referee's own clock at the request's arrival: the one input a seat's idleness is judged by, so
+/// the same requests with the same arrival times always give the same board.
+export function refereeApply(referee, payload, sender, now = 0) {
   if (!payload || payload.v !== VERSION || !sender) return referee;
+  const touched = touch(referee, sender, now);
+  const applied = applyRequest(touched, payload, sender, now);
+  return applied;
+}
+
+/// A seated player's request shows they are still here.
+function touch(referee, sender, now) {
+  const mine = seatOf(referee, sender);
+  if (!mine || !now) return referee;
+  return { ...referee, activity: { ...referee.activity, [mine]: now } };
+}
+
+function idleSeat(referee, now) {
+  if (!now) return null;
+  let found = null;
+  for (const symbol of ["x", "o"]) {
+    const seen = referee.activity?.[symbol];
+    if (typeof seen !== "number" || now - seen < SEAT_IDLE_MS) continue;
+    if (found === null || seen < referee.activity[found]) found = symbol;
+  }
+  return found;
+}
+
+function applyRequest(referee, payload, sender, now) {
   const kind = payload.type ?? payload.kind;
   if (kind === "join") {
-    if (referee.seats.x === sender || referee.seats.o === sender) return referee;
-    if (!referee.seats.x) return { ...referee, seats: { ...referee.seats, x: sender.slice(0, 128) } };
-    if (!referee.seats.o) return { ...referee, seats: { ...referee.seats, o: sender.slice(0, 128) } };
-    return referee;
+    if (seatOf(referee, sender)) return referee;
+    const taken = (symbol) => ({
+      ...referee,
+      seats: { ...referee.seats, [symbol]: sender.slice(0, 128) },
+      activity: { ...referee.activity, [symbol]: now || null },
+    });
+    if (!referee.seats.x) return taken("x");
+    if (!referee.seats.o) return taken("o");
+    // Both seats are taken: one whose player has been silent for SEAT_IDLE_MS goes to the newcomer,
+    // and the game starts over (a half-played board is not the newcomer's to finish).
+    const idle = idleSeat(referee, now);
+    if (idle === null) return referee;
+    return nextRound(
+      referee,
+      { ...referee.seats, [idle]: sender.slice(0, 128) },
+      { ...referee.activity, [idle]: now }
+    );
   }
   if (kind === "again") {
     // The next round, asked by a player of this one after its result: the
     // seats swap, so each player opens every other round.
     if (!referee.result || payload.round !== referee.round) return referee;
-    if (sender !== referee.seats.x && sender !== referee.seats.o) return referee;
-    return {
-      board: Array(9).fill(null),
-      seats: { x: referee.seats.o, o: referee.seats.x },
-      turn: "x",
-      result: null,
-      round: referee.round + 1,
-    };
+    if (!seatOf(referee, sender)) return referee;
+    return nextRound(
+      referee,
+      { x: referee.seats.o, o: referee.seats.x },
+      { x: referee.activity?.o ?? null, o: referee.activity?.x ?? null }
+    );
   }
   if (kind !== "move" || referee.result) return referee;
   if (sender !== referee.seats[referee.turn]) return referee;

@@ -13,6 +13,7 @@ import {
   reduce,
   refereeApply,
   refereeInitial,
+  SEAT_IDLE_MS,
   selfSeat,
   winnerOf,
 } from "../yapps/xox-arena/logic.js";
@@ -252,4 +253,56 @@ test("a page that opens on a full board watches instead of asking for a seat", a
   assert.deepEqual(member.sent, []);
   assert.match(nodeText(app.document.getElementById("status")), /You are watching/);
   app.restore();
+});
+
+test("a seat whose player has been silent too long goes to the next player who asks, and the game starts over", () => {
+  const t0 = 1_000_000;
+  let referee = refereeInitial();
+  referee = refereeApply(referee, createJoin(), "ada", t0);
+  referee = refereeApply(referee, createJoin(), "deniz", t0 + 1000);
+  referee = refereeApply(referee, { v: 1, kind: "move", cell: 4, round: 0 }, "ada", t0 + 2000);
+  // Both players are still here: a third player gets no seat.
+  const refused = refereeApply(referee, createJoin(), "late", t0 + 60_000);
+  assert.deepEqual(refused.seats, { x: "ada", o: "deniz" });
+  // Deniz leaves; ada keeps playing. After SEAT_IDLE_MS the newcomer takes Deniz's seat.
+  referee = refereeApply(referee, { v: 1, kind: "move", cell: 0, round: 0 }, "deniz", t0 + 3000);
+  referee = refereeApply(referee, { v: 1, kind: "move", cell: 8, round: 0 }, "ada", t0 + SEAT_IDLE_MS);
+  const early = refereeApply(referee, createJoin(), "late", t0 + 3000 + SEAT_IDLE_MS - 1);
+  assert.deepEqual(early.seats, { x: "ada", o: "deniz" }, "deniz was seen less than the idle time ago");
+  const taken = refereeApply(referee, createJoin(), "late", t0 + 3000 + SEAT_IDLE_MS + 1);
+  assert.deepEqual(taken.seats, { x: "ada", o: "late" });
+  assert.equal(taken.round, referee.round + 1);
+  assert.deepEqual(taken.board, Array(9).fill(null));
+  assert.equal(taken.result, null);
+});
+
+test("a seat is freed by the referee's clock alone: a claimed time, a seated sender or a replay never frees one", () => {
+  const t0 = 5_000_000;
+  let referee = refereeInitial();
+  referee = refereeApply(referee, createJoin(), "ada", t0);
+  referee = refereeApply(referee, createJoin(), "deniz", t0);
+  // A payload cannot carry its own time, and a seated player asking to join again changes nothing.
+  const forged = refereeApply(referee, { ...createJoin(), at: 0, now: t0 + SEAT_IDLE_MS * 9 }, "late", t0 + 1);
+  assert.deepEqual(forged.seats, { x: "ada", o: "deniz" });
+  const again = refereeApply(referee, createJoin(), "ada", t0 + SEAT_IDLE_MS * 9);
+  assert.deepEqual(again.seats, { x: "ada", o: "deniz" });
+  // Without a clock (a replay under the old call shape) no seat is ever idle.
+  const replay = refereeApply(refereeApply(refereeApply(refereeInitial(), createJoin(), "ada"), createJoin(), "deniz"), createJoin(), "late");
+  assert.deepEqual(replay.seats, { x: "ada", o: "deniz" });
+});
+
+test("when both players are idle the one idle longest loses the seat, and play again keeps each player's clock", () => {
+  const t0 = 9_000_000;
+  let referee = refereeInitial();
+  referee = refereeApply(referee, createJoin(), "ada", t0);
+  referee = refereeApply(referee, createJoin(), "deniz", t0 + 5000);
+  const taken = refereeApply(referee, createJoin(), "late", t0 + SEAT_IDLE_MS + 10_000);
+  assert.deepEqual(taken.seats, { x: "late", o: "deniz" });
+  let swapped = refereeInitial();
+  swapped = refereeApply(swapped, createJoin(), "ada", t0);
+  swapped = refereeApply(swapped, createJoin(), "deniz", t0 + 100);
+  swapped = { ...swapped, result: "draw" };
+  swapped = refereeApply(swapped, createAgain({ round: 0 }), "ada", t0 + 200);
+  assert.deepEqual(swapped.seats, { x: "deniz", o: "ada" });
+  assert.deepEqual(swapped.activity, { x: t0 + 100, o: t0 + 200 });
 });
