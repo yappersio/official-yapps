@@ -131,6 +131,8 @@ const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();
 const deployer = stringOrEmpty(host.yappers?.deployer);
 const deployerName = stringOrEmpty(host.yappers?.deployerName).trim() || text.someone;
+// Only a bot deployer's counts are the poll's (ADR 0069); a person's poll is counted by everyone.
+const deployerIsBot = host.yappers?.deployerIsBot === true;
 const canWrite = host.yappers ? host.yappers.canWrite !== false : true;
 const self = host.selfAddr || "local";
 
@@ -252,7 +254,7 @@ function scheduleRender() {
 }
 
 host.setUpdateListener((update) => {
-  state = reduce(state, update, deployer);
+  state = reduce(state, update, deployer, deployerIsBot);
   scheduleRender();
 });
 

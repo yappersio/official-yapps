@@ -24,8 +24,11 @@ A resignation or an accepted draw ends the game right after the move it names.
 
 ## With a referee bot
 
-When the instance's deployer (`webxdc.yappers.deployer`) sends a `board` update, the page follows
-only the deployer's newest board, by the deployer's own sequence:
+When the instance's deployer (`webxdc.yappers.deployer`) is a bot account
+(`webxdc.yappers.deployerIsBot`, which the host sets from the deployer's signed profile) and sends
+a `board` update, the page follows only the deployer's newest board, by the deployer's own
+sequence. When a person sent the game, nobody's board counts, the person's own included: both
+players play from moves, so a modified client cannot declare a result.
 
 ```json
 { "v": 1, "kind": "board", "round": 0, "seats": { "w": "<addr>", "b": "<addr>" },

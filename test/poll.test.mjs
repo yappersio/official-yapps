@@ -109,21 +109,48 @@ test("a vote moves, toggles and takes back", () => {
 
 test("a bot poll: only the deployer's poll updates change the state", () => {
   const state = initialState();
-  const forged = reduce(state, pollUpdate(), MEMBER);
+  const forged = reduce(state, pollUpdate(), MEMBER, true);
   assert.equal(forged.ready, false);
-  const applied = reduce(state, pollUpdate(), BOT);
+  const applied = reduce(state, pollUpdate(), BOT, true);
   assert.equal(applied.question, "Lunch?");
   assert.deepEqual(results(applied), [
     { id: "a", text: "Pizza", count: 2, percent: 67 },
     { id: "b", text: "Salad", count: 1, percent: 33 },
   ]);
-  const closed = reduce(applied, pollUpdate({ a: 9, b: 1 }, true), BOT);
+  const closed = reduce(applied, pollUpdate({ a: 9, b: 1 }, true), BOT, true);
   assert.equal(closed.closed, true);
   assert.equal(closed.total, 10);
   const chosen = withChoice(applied, "b");
   assert.equal(chosen.localVote, "b");
   assert.equal(chosen.total, 3, "the page never counts its own ballot");
   assert.equal(canVote(chosen), true);
+});
+
+test("a person who sent the poll cannot publish counts as if a bot ran it", () => {
+  // The deployer is a person: the host does not mark it a bot.
+  const forged = reduce(initialState(), pollUpdate({ a: 99, b: 0 }), BOT, false);
+  assert.equal(forged.ready, false);
+  assert.equal(forged.mode, initialState().mode);
+  // Set up and voted on, the person's forged counts still change nothing.
+  let state = reduce(initialState(), setupUpdate("single", BOT), BOT, false);
+  state = reduce(state, vote(MEMBER, ["o1"], 1), BOT, false);
+  state = reduce(state, pollUpdate({ a: 99, b: 0 }, true), BOT, false);
+  assert.equal(state.mode, "setup");
+  assert.equal(state.closed, false);
+  assert.equal(voterCount(state), 1);
+});
+
+test("app: a person's forged poll update is ignored; members vote in the open", async () => {
+  const host = new FakePeer(MEMBER, "Ada", { deployer: SENDER, deployerName: "Deniz", deployerIsBot: false });
+  const app = await loadApp("../yapps/poll/app.js", host);
+  host.receive({ ...pollUpdate({ a: 99, b: 0 }, true).payload }, { addr: SENDER, name: "Deniz" }, { sequence: 1 });
+  app.flushFrames();
+  assert.doesNotMatch(nodeText(app.document.getElementById("question")), /Lunch/);
+  host.receive(setupUpdate().payload, { addr: SENDER, name: "Deniz" }, { sequence: 2 });
+  app.flushFrames();
+  app.document.getElementById("options").children[0].children[0].emit("click");
+  assert.equal(host.sent.at(-1).kind, "vote", "a public vote, not a host call");
+  app.restore();
 });
 
 test("before its setup the poll names the sender whose host is away", async () => {
@@ -156,6 +183,7 @@ test("a set-up poll sends a shared vote", async () => {
 test("a bot poll asks the bot privately and publishes no ballot", async () => {
   const host = new FakePeer(MEMBER, "Ada", {
     deployer: BOT,
+    deployerIsBot: true,
     host: {
       call: (method, params) => {
         assert.equal(method, "vote");
