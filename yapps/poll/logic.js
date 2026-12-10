@@ -78,11 +78,10 @@ export function pollFromSetup(values) {
   };
 }
 
-/// Whether vote key `left` is newer than `right`: the sender's clock, then its
-/// author sequence, then its device, so every peer picks the same newest vote.
-function newer(left, right) {
+/// Whether device vote `left` is newer than `right` across a member's devices:
+/// the device's clock, then the device id, so every peer picks the same one.
+function newerAcross(left, right) {
   if (left.at !== right.at) return left.at > right.at;
-  if (left.sequence !== right.sequence) return left.sequence > right.sequence;
   return left.device > right.device;
 }
 
@@ -118,15 +117,29 @@ export function reduce(state, update, deployer) {
     const voter = updateSender(update);
     const choices = choicesOf(payload.choices);
     if (!voter || choices === null) return state;
-    const key = {
+    // One device's votes follow its author sequence, whatever its clock says;
+    // across a member's devices the newest clock wins. Both are functions of
+    // the set of votes, so arrival order never matters.
+    const vote = {
       at: typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : 0,
       sequence: sequenceOf(update),
       device: deviceOf(update),
+      choices,
     };
-    const held = state.votes.get(voter);
-    if (held && !newer(key, held.key)) return state;
-    // The map is the engine's own; replacing an entry keeps a long replay linear.
-    state.votes.set(voter, { key, choices });
+    let held = state.votes.get(voter);
+    if (!held) {
+      held = { choices: [], devices: new Map() };
+      // The map is the engine's own; changing an entry keeps a long replay linear.
+      state.votes.set(voter, held);
+    }
+    const before = held.devices.get(vote.device);
+    if (before && before.sequence >= vote.sequence) return state;
+    held.devices.set(vote.device, vote);
+    let current = null;
+    for (const candidate of held.devices.values()) {
+      if (current === null || newerAcross(candidate, current)) current = candidate;
+    }
+    held.choices = current.choices;
     return { ...state };
   }
 

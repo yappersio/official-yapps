@@ -35,3 +35,19 @@ max_length = 60
 [yappers.l10n.tr]
 name = "Zar ve seçici"
 description = "Zar at, yazı tura at, birini seç, takımlara böl."
+
+[yappers.l10n.de]
+name = "Würfel & Auswahl"
+description = "Würfeln, eine Münze werfen, jemanden auslosen, Teams bilden."
+
+[yappers.l10n.es]
+name = "Dados y sorteo"
+description = "Tira dados, lanza una moneda, elige a alguien, haz equipos."
+
+[yappers.l10n.fr]
+name = "Dés et tirage"
+description = "Lance des dés, joue à pile ou face, tire quelqu'un au sort, fais des équipes."
+
+[yappers.l10n.pt-BR]
+name = "Dados e sorteio"
+description = "Jogue dados, tire cara ou coroa, sorteie alguém, monte times."

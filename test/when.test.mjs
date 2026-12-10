@@ -12,6 +12,7 @@ import {
   clock,
   createMark,
   createRange,
+  dayOffsets,
   daysFor,
   formatOffset,
   heat,
@@ -92,7 +93,7 @@ test("only the deployer sets up and fixes the zone; the first range wins; bad of
   assert.equal(state.range, null);
   state = reduce(state, makeUpdate({ v: 1, kind: "range", off: 180, start: "2026-12-10" }, { addr: SENDER }, 6), SENDER);
   state = reduce(state, makeUpdate({ v: 1, kind: "range", off: 60, start: "2026-12-11" }, { addr: SENDER }, 5), SENDER);
-  assert.deepEqual(state.range, { start: "2026-12-11", off: 60 });
+  assert.deepEqual(state.range, { start: "2026-12-11", off: 60, offs: [] });
   state = reduce(state, makeUpdate({ v: 1, kind: "range", off: 0, start: "2026-12-12" }, { addr: SENDER }, 9), SENDER);
   assert.equal(state.range.off, 60);
   assert.deepEqual(createRange(190, "2026-12-10"), { v: 1, kind: "range", off: 180, start: "2026-12-10" });
@@ -277,4 +278,61 @@ test("the page speaks the six languages", async () => {
     assert.match(nodeText(app.document.getElementById("title")), new RegExp(word));
     app.restore();
   }
+});
+
+test("a member's later mark from the same device wins even when its clock went back", () => {
+  const mark = (ranges, sequence, at, device = "d1") => ({
+    payload: { v: 1, kind: "mark", r: ranges, n: "A", at },
+    yappers: { sender: { addr: "a", device }, sequence },
+  });
+  const first = mark([1, 1], 1, 9_000);
+  const second = mark([2, 2], 2, 1_000);
+  for (const order of [[first, second], [second, first]]) {
+    let state = initialState();
+    for (const update of order) state = reduce(state, update, SENDER);
+    assert.deepEqual(myRanges(state, "a"), [[2, 2]]);
+  }
+});
+
+test("every cell of a 31-day half-hour grid can be marked in one update", () => {
+  const start = Date.parse("2026-12-10T00:00:00Z") / UNIT_MS;
+  // Every other half hour, all day, for 31 days: the most ranges a grid makes.
+  const units = Array.from({ length: 31 * 24 }, (_, index) => [start + index * 2, start + index * 2]);
+  const ranges = cleanRanges(units.flat());
+  assert.equal(ranges.length, 31 * 24, "no mark is dropped");
+  const mark = createMark(ranges, "A name that is forty characters long....");
+  assert.ok(new TextEncoder().encode(JSON.stringify(mark)).length < 16000);
+});
+
+test("a window that crosses the sender's daylight saving change keeps its wall-clock hours", () => {
+  // Central Europe: UTC+1 until 2027-03-28 01:00 UTC, then UTC+2.
+  const offsetAt = (ms) => (ms >= Date.parse("2027-03-28T01:00:00Z") ? 120 : 60);
+  const offs = dayOffsets("2027-03-26", 4, 9, offsetAt);
+  assert.deepEqual(offs, [60, 60, 120, 120]);
+  const range = createRange(60, "2027-03-26", offs);
+  let state = initialState();
+  state = reduce(state, makeUpdate({ yappersSetup: { ...SETUP, start: "2027-03-26", end: "4", from_hour: 9, to_hour: 10 } }, { addr: SENDER }, 1), SENDER);
+  state = reduce(state, makeUpdate(range, { addr: SENDER }, 2), SENDER);
+  const grid = buildGrid(state, { today: "2027-03-26", viewerOffset: -300 });
+  assert.deepEqual(
+    grid.days.map((day) => new Date(day.cells[0].startMs).toISOString()),
+    ["2027-03-26T08:00:00.000Z", "2027-03-27T08:00:00.000Z", "2027-03-28T07:00:00.000Z", "2027-03-29T07:00:00.000Z"],
+  );
+  // Malformed day offsets fall back to the one offset.
+  for (const offsBad of [[61], "x", Array(40).fill(60), [60, 9999]]) {
+    let other = initialState();
+    other = reduce(other, makeUpdate({ yappersSetup: { ...SETUP, start: "2027-03-26", end: "4", from_hour: 9, to_hour: 10 } }, { addr: SENDER }, 1), SENDER);
+    other = reduce(other, makeUpdate({ v: 1, kind: "range", off: 60, start: "2027-03-26", offs: offsBad }, { addr: SENDER }, 2), SENDER);
+    const days = buildGrid(other, { today: "2027-03-26", viewerOffset: 0 }).days;
+    assert.equal(new Date(days[3].cells[0].startMs).toISOString(), "2027-03-29T08:00:00.000Z");
+  }
+});
+
+test("a sibling device of the sender never fixes the zone", async () => {
+  const sibling = new FakePeer(SENDER, "Sender", { deployer: SENDER, isHost: false });
+  const app = await loadApp("../yapps/when/app.js", sibling);
+  sibling.receive({ yappersSetup: SETUP }, { addr: SENDER, name: "Sender" }, { sequence: 1 });
+  app.runTimers();
+  assert.equal(sibling.sent.filter((payload) => payload.kind === "range").length, 0);
+  app.restore();
 });

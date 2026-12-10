@@ -201,9 +201,12 @@ export function keeperAbsorb(keeper, payload) {
       }
     }
   }
-  // Everything this revision names was published: nothing is waiting to be sent.
-  keeper.dirty.clear();
+  // The echo of a revision this page just published (or an older one) changes
+  // nothing: a claim counted since then still waits to be published.
   if (rev <= keeper.rev) return keeper;
+  // A newer revision is this keeper's own memory from an earlier session:
+  // everything counted up to it was published.
+  keeper.dirty.clear();
   keeper.rev = rev;
   keeper.total = countOrZero(payload.total);
   keeper.claims = countOrZero(payload.claims);

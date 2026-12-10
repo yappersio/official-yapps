@@ -18,3 +18,19 @@ theme = "app"
 [yappers.l10n.tr]
 name = "Yapılacaklar"
 description = "Sohbetteki herkesin işaretleyebildiği ortak bir liste."
+
+[yappers.l10n.de]
+name = "Checkliste"
+description = "Eine gemeinsame Checkliste, die alle im Chat abhaken können."
+
+[yappers.l10n.es]
+name = "Lista de tareas"
+description = "Una lista compartida que todos en el chat pueden marcar."
+
+[yappers.l10n.fr]
+name = "Liste de tâches"
+description = "Une liste partagée que tout le monde dans la discussion peut cocher."
+
+[yappers.l10n.pt-BR]
+name = "Lista de tarefas"
+description = "Uma lista compartilhada que todos na conversa podem marcar."

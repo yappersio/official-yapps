@@ -14,3 +14,23 @@ author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["games"]
 theme = "app"
+
+[yappers.l10n.tr]
+name = "XOX Arena"
+description = "Bir arkadaşınla XOX oyna; gönderen hakemlik yapar, kimse sahte galibiyet yazamaz."
+
+[yappers.l10n.de]
+name = "XOX Arena"
+description = "Spiel Tic-Tac-Toe mit einem Freund; wer es gesendet hat, ist Schiedsrichter, also kann niemand einen Sieg fälschen."
+
+[yappers.l10n.es]
+name = "XOX Arena"
+description = "Juega al tres en raya con un amigo; quien la envió hace de árbitro, así que nadie puede falsificar una victoria."
+
+[yappers.l10n.fr]
+name = "XOX Arena"
+description = "Joue au morpion avec un ami ; qui l'a envoyée arbitre, donc personne ne peut truquer une victoire."
+
+[yappers.l10n.pt-BR]
+name = "XOX Arena"
+description = "Jogue jogo da velha com um amigo; quem enviou é o juiz, então ninguém consegue forjar uma vitória."

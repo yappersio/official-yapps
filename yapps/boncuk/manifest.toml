@@ -14,3 +14,23 @@ author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["games", "fun"]
 theme = "app"
+
+[yappers.l10n.tr]
+name = "Boncuk"
+description = "Boncuk topla; oyunu gönderen defteri tutar."
+
+[yappers.l10n.de]
+name = "Boncuk"
+description = "Hol dir Perlen; wer das Spiel gesendet hat, führt das Konto."
+
+[yappers.l10n.es]
+name = "Boncuk"
+description = "Consigue cuentas; quien envió el juego lleva el registro."
+
+[yappers.l10n.fr]
+name = "Boncuk"
+description = "Prends des perles ; qui a envoyé le jeu tient le registre."
+
+[yappers.l10n.pt-BR]
+name = "Boncuk"
+description = "Pegue contas; quem enviou o jogo cuida do registro."

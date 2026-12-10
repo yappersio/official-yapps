@@ -8,6 +8,7 @@
 import {
   GRID,
   PALETTE,
+  REVEAL_GRACE_MS,
   SIZES,
   applyFrame,
   backToLobby,
@@ -307,8 +308,9 @@ let state = initialState();
 let keeper = hostInitial(settingsFromSetup(null));
 let caughtUp = false;
 let secret = loadSecret();
-let committedRound = 0;
-let revealedRound = 0;
+// The game and round (`roundKey`) this page last committed to and revealed.
+let committedRound = "";
+let revealedRound = "";
 let joinSentAt = 0;
 const canvas = initialCanvas();
 let channel = null;
@@ -339,7 +341,7 @@ const context = surface.getContext?.("2d") ?? null;
 function loadSecret() {
   try {
     const held = JSON.parse(globalThis.localStorage?.getItem("guess-secret") ?? "null");
-    if (held && Number.isInteger(held.round) && typeof held.word === "string" && typeof held.salt === "string") return held;
+    if (held && Number.isInteger(held.round) && Number.isInteger(held.match) && typeof held.word === "string" && typeof held.salt === "string") return held;
   } catch (_) {
     // A fresh page starts without a secret.
   }
@@ -415,7 +417,9 @@ function render() {
       away.textContent = text.away(deployerName);
     }
   } else {
-    const overdue = game.endsAt !== null && Date.now() > game.endsAt + OVERDUE_MS;
+    // After the host's time-up it waits for the drawer's reveal, up to the grace.
+    const grace = game.phase === "draw" && game.timeUp ? REVEAL_GRACE_MS : 0;
+    const overdue = game.endsAt !== null && Date.now() > game.endsAt + grace + OVERDUE_MS;
     if (overdue && !hosting) {
       away.hidden = false;
       away.textContent = text.away(deployerName);
@@ -573,24 +577,36 @@ function markCaughtUp() {
 
 // The drawer ----------------------------------------------------------------------
 
+// A secret belongs to one round of one game: the next game's round 1 never
+// reuses the word the last game's round 1 already revealed.
+function roundKey(game) {
+  return `${game.match}:${game.round}`;
+}
+
+function ownSecret(game) {
+  return Boolean(secret) && secret.round === game.round && secret.match === game.match;
+}
+
 function maybeCommit() {
   const game = state.game;
   if (!game || !canWrite || game.phase !== "pick" || game.drawer !== self) return;
-  if (committedRound === game.round) return;
-  if (!secret || secret.round !== game.round) {
-    secret = makeSecret(game.lang, game.round, randomBelow, randomHex);
+  if (committedRound === roundKey(game)) return;
+  if (!ownSecret(game)) {
+    secret = { ...makeSecret(game.lang, game.round, randomBelow, randomHex), match: game.match };
     saveSecret();
   }
-  committedRound = game.round;
+  committedRound = roundKey(game);
   send(createCommit(secret));
 }
 
+// The drawer reveals on a matching guess, or once the host's own clock says
+// the time is up: this device's clock may be off from the host's.
 function maybeReveal(reason) {
   const game = state.game;
   if (!game || !secret || !canWrite || game.phase !== "draw" || game.drawer !== self) return;
-  if (secret.round !== game.round || revealedRound === game.round || game.commit !== secret.commit) return;
-  if (reason === "time" && game.endsAt !== null && Date.now() < game.endsAt) return;
-  revealedRound = game.round;
+  if (!ownSecret(game) || revealedRound === roundKey(game) || game.commit !== secret.commit) return;
+  if (reason === "time" && !game.timeUp) return;
+  revealedRound = roundKey(game);
   send(createReveal(secret));
 }
 
@@ -721,8 +737,14 @@ host.setUpdateListener((update) => {
   if (hosting) {
     hostFold(keeper, update, Date.now(), self);
     const info = update?.info;
-    if (info && typeof info.serial === "number" && typeof info.max_serial === "number" && info.serial >= info.max_serial) {
-      markCaughtUp();
+    if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
+      if (info.serial >= info.max_serial) markCaughtUp();
+      else if (caughtUp) {
+        // The stored log is still coming in, though the wait for it ran out:
+        // publish and resume again once it is in.
+        caughtUp = false;
+        keeper.resumed = false;
+      }
     }
     publish();
   }

@@ -142,6 +142,8 @@ const COPY = {
 
 /// How long a claim may wait for the keeper's ledger before the page says the host is away.
 const AWAY_AFTER_MS = 4_000;
+/// How long a keeper on a fresh instance waits for a stored log that may still come.
+const REPLAY_WAIT_MS = 1_500;
 
 function pickLocale(language) {
   const tag = String(language || "en").toLowerCase();
@@ -308,29 +310,52 @@ function scheduleRender() {
   });
 }
 
-const listening = host.setUpdateListener((update) => {
+host.setUpdateListener((update) => {
   const payload = update?.payload ?? update;
   const sender = updateSender(update);
   if (deployer && sender === deployer && payload?.kind === "ledger") {
     pendingSince = null;
     // A whole ledger (no `rev`) comes from a bot's own bookkeeping.
     botMode = !isRevision(payload);
-    // While the page replays, its own revisions are the keeper's memory.
-    if (hosting && !replayed) keeper = keeperAbsorb(keeper, payload);
+    // Its own revisions are the keeper's memory; the echo of one it just
+    // published changes nothing.
+    if (hosting) keeper = keeperAbsorb(keeper, payload);
   }
   state = reduce(state, update, deployer);
   if (hosting) {
     keeper = keeperClaim(keeper, payload, sender, serialOf(update), Date.now(), stringOrEmpty(payload?.name));
+    noteReplay(update);
     publish();
   }
   scheduleRender();
 });
 
-Promise.resolve(listening).then(() => {
-  replayed = true;
-  publish();
-  scheduleRender();
-});
+// The host answers `setUpdateListener` at once and delivers the stored log
+// after it, each update naming the newest stored serial. The keeper publishes
+// only once the log is in, so a reopen never starts a fresh ledger over the old
+// one. A fresh instance has no log: a short wait stands in for it.
+let replaying = false;
+function noteReplay(update) {
+  const info = update?.info;
+  if (!info || typeof info.serial !== "number" || typeof info.max_serial !== "number") return;
+  if (info.serial >= info.max_serial) {
+    replaying = false;
+    replayed = true;
+  } else {
+    // Still coming in, even if the wait for it already ran out.
+    replaying = true;
+    replayed = false;
+  }
+}
+
+if (hosting) {
+  setTimeout(() => {
+    if (replaying) return;
+    replayed = true;
+    publish();
+    scheduleRender();
+  }, REPLAY_WAIT_MS);
+}
 
 render();
 

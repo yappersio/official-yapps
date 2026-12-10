@@ -569,3 +569,130 @@ test("the page speaks the six languages", async () => {
     app.restore();
   }
 });
+
+// Final review: the host's clock decides the end of a round; a new game gets new words.
+
+test("the host's own clock ends the guessing; the drawer then reveals and a late guess scores nothing", () => {
+  const table = new Table({ language: "en", rounds: 2, seconds: 60 });
+  table.seat("ada", "bo", "cy");
+  table.begin();
+  const secret = makeSecret("en", 1, randomBelow, randomHex);
+  table.send("ada", createCommit(secret));
+  assert.equal(table.game.timeUp, false);
+  table.tick(60_001);
+  assert.equal(table.game.phase, "draw", "the round waits for the reveal");
+  assert.equal(table.game.timeUp, true);
+  assert.equal(table.member().game.timeUp, true, "members and the drawer see the time is up");
+  table.send("cy", createGuess(1, secret.word));
+  table.send("ada", createReveal(secret));
+  assert.equal(table.game.outcome, "timeout");
+  assert.ok(table.game.players.every((player) => player.s === 0));
+  table.tick(BETWEEN_MS + 1);
+  assert.equal(table.game.timeUp, false, "the next round starts open");
+});
+
+test("a host back after an outage reopens a round whose time ran out while it was away", () => {
+  const table = new Table();
+  table.seat("ada", "bo");
+  table.begin();
+  table.send("ada", createCommit(makeSecret("en", 1, randomBelow, randomHex)));
+  table.tick(60_001);
+  assert.equal(table.game.timeUp, true);
+  table.host.resumed = false;
+  assert.equal(hostResume(table.host, table.now + 3_600_000), true);
+  assert.equal(table.game.timeUp, false);
+});
+
+const drawState = (extra) => ({ v: 1, kind: "state", rev: 1, phase: "pick", round: 1, rounds: 3, secs: 60, lang: "en", players: [{ a: "ada", n: "Ada", s: 0 }, { a: "bo", n: "Bo", s: 0 }], drawer: "ada", len: 0, commit: null, endsAt: Date.now() + 30_000, word: null, solver: null, outcome: null, gain: 0, ...extra });
+
+test("the drawer reveals when the host says time is up, not by its own clock", async () => {
+  const peer = new FakePeer("ada", "Ada", { deployer: HOST, deployerName: "Sam" });
+  const app = await loadApp("../yapps/guess/app.js", peer);
+  deliver(peer, drawState({ match: 1 }), HOST, 1);
+  const commit = peer.sent.find((payload) => payload.kind === "commit");
+  assert.ok(commit);
+  // The drawer's clock runs a minute ahead of the host's: the deadline looks past.
+  deliver(peer, drawState({ match: 1, rev: 2, phase: "draw", commit: commit.h, len: commit.len, endsAt: Date.now() - 60_000 }), HOST, 2);
+  assert.equal(peer.sent.some((payload) => payload.kind === "reveal"), false, "no early reveal");
+  deliver(peer, drawState({ match: 1, rev: 3, phase: "draw", commit: commit.h, len: commit.len, endsAt: Date.now() - 60_000, timeUp: true }), HOST, 3);
+  const reveal = peer.sent.find((payload) => payload.kind === "reveal");
+  assert.ok(reveal, "the host's time-up makes the drawer reveal");
+  assert.equal(commitOf(1, reveal.salt, reveal.word), commit.h);
+  app.restore();
+});
+
+test("the drawer picks a new word for the same round of the next game", async () => {
+  const peer = new FakePeer("ada", "Ada", { deployer: HOST });
+  const app = await loadApp("../yapps/guess/app.js", peer);
+  deliver(peer, drawState({ match: 1 }), HOST, 1);
+  const first = peer.sent.find((payload) => payload.kind === "commit");
+  assert.ok(first);
+  deliver(peer, drawState({ match: 1, rev: 2, phase: "draw", commit: first.h, len: first.len, timeUp: true }), HOST, 2);
+  assert.ok(peer.sent.some((payload) => payload.kind === "reveal"));
+  deliver(peer, drawState({ match: 1, rev: 3, phase: "over", round: 3, drawer: null, endsAt: null }), HOST, 3);
+  deliver(peer, drawState({ match: 2, rev: 4 }), HOST, 4);
+  const commits = peer.sent.filter((payload) => payload.kind === "commit");
+  assert.equal(commits.length, 2, "the new game's round 1 gets a commit");
+  assert.notEqual(commits[1].h, first.h, "never the old, already revealed word");
+  app.restore();
+});
+
+test("a guesser does not call the host offline while it waits for the drawer's reveal", async () => {
+  const peer = new FakePeer("bo", "Bo", { deployer: HOST, deployerName: "Sam" });
+  const app = await loadApp("../yapps/guess/app.js", peer);
+  deliver(peer, drawState({ phase: "draw", len: 5, commit: "a".repeat(64), endsAt: Date.now() - 8_000, timeUp: true }), HOST, 1);
+  app.flushFrames();
+  assert.equal(app.document.getElementById("away").hidden, true);
+  app.restore();
+});
+
+test("hostile requests and states never throw, never pollute a prototype and never score", () => {
+  const table = new Table();
+  table.seat("ada", "bo");
+  table.begin();
+  const secret = makeSecret("en", 1, randomBelow, randomHex);
+  table.send("ada", createCommit(secret));
+  let member = table.member();
+  for (const payload of [
+    null, 3, [], { v: 1 },
+    { v: 1, kind: "join", name: { toString: 1 } },
+    { v: 1, kind: "guess", round: Number.NaN, w: secret.word },
+    { v: 1, kind: "guess", round: 1, w: ["x"] },
+    { v: 1, kind: "commit", round: 1, h: { a: 1 }, len: Infinity },
+    { v: 1, kind: "reveal", round: 1, word: { a: 1 }, salt: null },
+    { v: 1, kind: "state", rev: 1e12, phase: "over", players: "x" },
+    { __proto__: { v: 1 }, kind: "guess" },
+    { yappersSetup: { rounds: "1e9", seconds: -1, language: "__proto__" } },
+  ]) {
+    const update = makeUpdate(payload, { addr: "mallory" }, 900);
+    hostFold(table.host, update, table.now, HOST);
+    member = reduce(member, update, HOST);
+  }
+  assert.equal(table.game.phase, "draw");
+  assert.ok(table.game.players.every((player) => player.s === 0));
+  assert.equal(member.game.phase, "draw");
+  assert.equal({}.v, undefined);
+  assert.equal(cleanGame({ v: 1, kind: "state", phase: "draw", players: [null, 5, { a: { b: 1 } }] }).players.length, 0);
+});
+
+test("a stored log that starts after the host's wait is not republished state by state", async () => {
+  const HOSTED = "deniz";
+  const peer = new FakePeer(HOSTED, "Deniz", { deployer: HOSTED, isHost: true });
+  const app = await loadApp("../yapps/guess/app.js", peer);
+  // The wait for a log ran out before the host delivered it.
+  app.runTimers();
+  const before = peer.sent.filter((payload) => payload.kind === "state").length;
+  const log = [createJoin("Ada"), createJoin("Bob"), createJoin("Cy")];
+  log.forEach((payload, index) => {
+    for (const listener of peer.listeners) {
+      listener({
+        payload,
+        yappers: { sender: { addr: `p${index}` }, sequence: index + 1 },
+        info: { serial: index + 1, max_serial: log.length, document: "", summary: "", deletion: false },
+      });
+    }
+  });
+  const after = peer.sent.filter((payload) => payload.kind === "state").length;
+  assert.equal(after - before, 1, "one state once the log is in, not one per stored update");
+  app.restore();
+});

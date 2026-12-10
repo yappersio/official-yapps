@@ -11,7 +11,8 @@
 // - "clear" is the sender's (the deployer's) alone and carries an epoch: it
 //   drops every stroke of an earlier epoch, and a stroke drawn after seeing it
 //   carries the new epoch, so a stroke drawn at the same time as a clear is
-//   cleared on every peer, not on some;
+//   cleared on every peer, not on some; a stroke of a later epoch shows only
+//   once that clear is here;
 // - "undo" removes the author's own stroke by id; it works whichever of the
 //   two arrives first.
 //
@@ -101,9 +102,9 @@ export function compareStrokes(left, right) {
   return 0;
 }
 
-function sameStroke(left, right) {
-  return JSON.stringify([left.c, left.w, left.e, left.p, left.t, left.k]) ===
-    JSON.stringify([right.c, right.w, right.e, right.p, right.t, right.k]);
+// Every field of a stroke, so two versions of one stroke compare whole.
+function strokeRank(stroke) {
+  return JSON.stringify([stroke.p, stroke.c, stroke.w, stroke.e, stroke.t, stroke.k]);
 }
 
 function trim(state) {
@@ -119,7 +120,7 @@ function addStroke(state, author, raw) {
   if (state.undone.has(key)) return;
   const held = state.strokes.get(key);
   // Two different strokes under one key: the same one wins on every peer.
-  if (held && JSON.stringify(held.p) <= JSON.stringify(stroke.p)) return;
+  if (held && strokeRank(held) <= strokeRank(stroke)) return;
   state.strokes.set(key, { ...stroke, author });
 }
 
@@ -160,9 +161,14 @@ export function reduce(state, update, clearer = "") {
   return state;
 }
 
-/// The strokes to paint, oldest first.
+/// The strokes to paint, oldest first. A stroke of a later epoch than the
+/// board's waits for its clear: a forged epoch no clear reaches never shows,
+/// so it cannot outlive the sender's clear.
 export function visibleStrokes(state) {
-  return [...state.strokes.values()].sort(compareStrokes).slice(-MAX_STROKES);
+  return [...state.strokes.values()]
+    .filter((stroke) => stroke.k <= state.epoch)
+    .sort(compareStrokes)
+    .slice(-MAX_STROKES);
 }
 
 /// Drops points closer than `step` to the one before and keeps the last point.

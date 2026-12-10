@@ -321,6 +321,7 @@ test("the verifier requires the apps object and caps the app count", () => {
 test("the language map keeps English plus at most fifteen other languages", () => {
   const base = checklistApp();
   const many = structuredClone(base);
+  many.name = { en: base.name.en };
   for (let index = 0; index < 20; index += 1) {
     many.name[`l${String(index).padStart(2, "0")}`] = `Name ${index}`;
   }

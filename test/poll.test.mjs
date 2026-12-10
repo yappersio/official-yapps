@@ -178,3 +178,60 @@ test("a bot poll asks the bot privately and publishes no ballot", async () => {
   assert.match(nodeText(app.document.getElementById("status")), /Your vote: Pizza/);
   app.restore();
 });
+
+function voteFrom(addr, device, sequence, at, choices) {
+  return {
+    payload: { v: 1, kind: "vote", choices, at },
+    yappers: { sender: { addr, device }, sequence },
+  };
+}
+
+test("a member's later vote from the same device wins even when its clock went back", () => {
+  const setup = {
+    payload: { yappersSetup: { question: "Lunch?", options: ["Pizza", "Salad"], mode: "single" } },
+    yappers: { sender: { addr: SENDER, device: "s" }, sequence: 1 },
+  };
+  const first = voteFrom(MEMBER, "d1", 2, 9_000, ["o0"]);
+  const second = voteFrom(MEMBER, "d1", 3, 1_000, ["o1"]);
+  for (const order of [[setup, first, second], [second, setup, first], [first, second, setup]]) {
+    const state = order.reduce((held, update) => reduce(held, update, SENDER), initialState());
+    assert.deepEqual(myChoices(state, MEMBER), ["o1"]);
+    assert.equal(voterCount(state), 1);
+  }
+});
+
+test("votes from two devices of one member settle the same in every arrival order", () => {
+  const setup = {
+    payload: { yappersSetup: { question: "Lunch?", options: ["Pizza", "Salad", "Soup"], mode: "single" } },
+    yappers: { sender: { addr: SENDER, device: "s" }, sequence: 1 },
+  };
+  const updates = [
+    setup,
+    voteFrom(MEMBER, "phone", 2, 5_000, ["o0"]),
+    voteFrom(MEMBER, "desk", 7, 4_000, ["o1"]),
+    voteFrom(MEMBER, "phone", 3, 1_000, ["o2"]),
+    voteFrom(MEMBER, "desk", 8, 6_000, ["o1"]),
+  ];
+  const outcomes = new Set();
+  const permute = (items) =>
+    items.length <= 1 ? [items] : items.flatMap((item, index) => permute([...items.slice(0, index), ...items.slice(index + 1)]).map((rest) => [item, ...rest]));
+  for (const order of permute(updates)) {
+    const state = order.reduce((held, update) => reduce(held, update, SENDER), initialState());
+    outcomes.add(JSON.stringify(myChoices(state, MEMBER)));
+  }
+  assert.deepEqual([...outcomes], ['["o1"]']);
+});
+
+test("hostile votes and setups never throw or count", () => {
+  let state = reduce(initialState(), {
+    payload: { yappersSetup: { question: "Q", options: ["A", "B"] } },
+    yappers: { sender: { addr: SENDER }, sequence: 1 },
+  }, SENDER);
+  for (const payload of [null, 5, { v: 1, kind: "vote", choices: "o0" }, { v: 1, kind: "vote", choices: [{}, "o9", "__proto__"], at: "x" }, { v: 1, kind: "vote", choices: ["o0", "o1"], at: NaN }]) {
+    state = reduce(state, { payload, yappers: { sender: { addr: "x" }, sequence: 2 } }, SENDER);
+  }
+  assert.equal(voterCount(state), 0);
+  assert.deepEqual(results(state).map((row) => row.count), [0, 0]);
+  const forged = reduce(state, { payload: { yappersSetup: { question: "Forged", options: ["X", "Y"] } }, yappers: { sender: { addr: MEMBER }, sequence: 0 } }, SENDER);
+  assert.equal(forged.question, "Q");
+});

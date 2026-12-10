@@ -18,3 +18,19 @@ theme = "app"
 [yappers.l10n.tr]
 name = "Satranç"
 description = "Sohbette bir arkadaşınla satranç oyna; diğerleri izleyebilir."
+
+[yappers.l10n.de]
+name = "Schach"
+description = "Spiel Schach mit einem Freund im Chat; andere können zuschauen."
+
+[yappers.l10n.es]
+name = "Ajedrez"
+description = "Juega al ajedrez con un amigo en el chat; los demás pueden mirar."
+
+[yappers.l10n.fr]
+name = "Échecs"
+description = "Joue aux échecs avec un ami dans la discussion ; les autres peuvent regarder."
+
+[yappers.l10n.pt-BR]
+name = "Xadrez"
+description = "Jogue xadrez com um amigo na conversa; os outros podem assistir."

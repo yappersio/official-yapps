@@ -332,3 +332,56 @@ test("the page speaks the six languages", async () => {
     app.restore();
   }
 });
+
+test("a stored log that starts after the host's wait still answers nothing twice", async () => {
+  const peer = new FakePeer(HOST, "Host", { deployer: HOST, isHost: true });
+  const app = await loadApp("../yapps/dice/app.js", peer);
+  // The wait for a log ran out before the host delivered it.
+  app.runTimers();
+  const answered = { v: 1, kind: "result", to: "ada", rid: "r1", name: "Ada", op: "coin", side: "heads" };
+  const log = [
+    [createRequest("coin", {}, "r1", "Ada"), "ada"],
+    [answered, HOST],
+    [createRequest("coin", {}, "r2", "Bob"), "bob"],
+  ];
+  log.forEach(([payload, sender], index) => {
+    for (const listener of peer.listeners) {
+      listener({
+        payload,
+        yappers: { sender: { addr: sender }, sequence: index + 1 },
+        info: { serial: index + 1, max_serial: log.length, document: "", summary: "", deletion: false },
+      });
+    }
+  });
+  const results = peer.sent.filter((payload) => payload.kind === "result");
+  assert.deepEqual(results.map((r) => `${r.to}:${r.rid}`), ["bob:r2"]);
+  app.restore();
+});
+
+test("a member says hi once per device and name, and request ids do not repeat across opens", async () => {
+  const stored = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => (stored.has(key) ? stored.get(key) : null),
+    setItem: (key, value) => stored.set(key, String(value)),
+  };
+  try {
+    const rids = new Set();
+    for (let open = 0; open < 3; open += 1) {
+      const peer = new FakePeer("ada", "Ada", { deployer: HOST });
+      const app = await loadApp("../yapps/dice/app.js", peer);
+      assert.equal(peer.sent.filter((payload) => payload.kind === "hi").length, open === 0 ? 1 : 0);
+      app.document.getElementById("coin").emit("click");
+      const rid = peer.sent.at(-1).rid;
+      assert.ok(rid.length >= 10 && rid.length <= 24, rid);
+      rids.add(rid);
+      app.restore();
+    }
+    assert.equal(rids.size, 3);
+    const renamed = new FakePeer("ada", "Ada L.", { deployer: HOST });
+    const app = await loadApp("../yapps/dice/app.js", renamed);
+    assert.equal(renamed.sent.filter((payload) => payload.kind === "hi").length, 1, "a new name is said again");
+    app.restore();
+  } finally {
+    delete globalThis.localStorage;
+  }
+});

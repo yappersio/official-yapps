@@ -8,6 +8,7 @@
 
 import {
   boardPayload,
+  createAgain,
   createJoin,
   createMove,
   initialState,
@@ -29,6 +30,7 @@ const COPY = {
     someone: "The sender",
     hosting: "You host this game: it moves on while you have it open.",
     watching: "You are watching this game.",
+    again: "Play again",
     join: "Join game",
     joined: "You joined. The referee is setting the board.",
     yourTurn: (symbol) => `Your turn: ${symbol}`,
@@ -48,6 +50,7 @@ const COPY = {
     someone: "Gönderen",
     hosting: "Bu oyunu sen yürütüyorsun: açık tuttuğun sürece ilerler.",
     watching: "Bu oyunu izliyorsun.",
+    again: "Tekrar oyna",
     join: "Oyuna katıl",
     joined: "Katıldın. Hakem tahtayı hazırlıyor.",
     yourTurn: (symbol) => `Sıra sende: ${symbol}`,
@@ -67,6 +70,7 @@ const COPY = {
     someone: "Der Absender",
     hosting: "Du leitest dieses Spiel: Es geht weiter, solange du es offen hast.",
     watching: "Du schaust diesem Spiel zu.",
+    again: "Noch mal spielen",
     join: "Mitspielen",
     joined: "Du bist dabei. Der Schiedsrichter stellt das Brett auf.",
     yourTurn: (symbol) => `Du bist dran: ${symbol}`,
@@ -86,6 +90,7 @@ const COPY = {
     someone: "Quien la envió",
     hosting: "Tú diriges esta partida: avanza mientras la tengas abierta.",
     watching: "Estás viendo esta partida.",
+    again: "Jugar otra vez",
     join: "Unirse",
     joined: "Te uniste. El árbitro está preparando el tablero.",
     yourTurn: (symbol) => `Tu turno: ${symbol}`,
@@ -105,6 +110,7 @@ const COPY = {
     someone: "L'expéditeur",
     hosting: "Tu arbitres cette partie : elle avance tant que tu la gardes ouverte.",
     watching: "Tu regardes cette partie.",
+    again: "Rejouer",
     join: "Rejoindre",
     joined: "Tu as rejoint. L'arbitre prépare le plateau.",
     yourTurn: (symbol) => `À toi : ${symbol}`,
@@ -124,6 +130,7 @@ const COPY = {
     someone: "Quem enviou",
     hosting: "Você conduz este jogo: ele avança enquanto você o mantém aberto.",
     watching: "Você está assistindo a este jogo.",
+    again: "Jogar de novo",
     join: "Entrar no jogo",
     joined: "Você entrou. O juiz está preparando o tabuleiro.",
     yourTurn: (symbol) => `Sua vez: ${symbol}`,
@@ -140,6 +147,8 @@ const COPY = {
 
 /// How long a request may wait for the host's answer before the page says the host is away.
 const AWAY_AFTER_MS = 4_000;
+/// How long a page on a fresh instance waits for a stored log that may still come.
+const REPLAY_WAIT_MS = 1_500;
 
 function pickLocale(language) {
   const tag = String(language || "en").toLowerCase();
@@ -170,6 +179,8 @@ let referee = refereeInitial();
 let published = null;
 let replayed = false;
 let pendingSince = null;
+/// The round this page already asked to play again after.
+let againAsked = null;
 if (!live) seedPreview();
 
 const title = document.getElementById("title");
@@ -178,12 +189,14 @@ const preview = document.getElementById("preview");
 const status = document.getElementById("status");
 const boardNode = document.getElementById("board");
 const join = document.getElementById("join");
+const again = document.getElementById("again");
 
 title.textContent = text.title;
 subtitle.textContent = text.subtitle;
 preview.textContent = text.preview;
 preview.hidden = live;
 join.textContent = text.join;
+again.textContent = text.again;
 boardNode.setAttribute("aria-label", text.board);
 
 function element(tag, className, content) {
@@ -237,6 +250,7 @@ function publish() {
 function render() {
   const mine = selfSeat(state, identity.addr);
   join.hidden = !live || !canWrite || Boolean(mine) || state.localJoin;
+  again.hidden = !live || !canWrite || !mine || !state.result || againAsked === state.round;
   if (hostAway()) {
     status.textContent = text.away(deployerName);
   } else if (!state.ready) {
@@ -272,10 +286,20 @@ function render() {
   );
 }
 
-join.addEventListener("click", () => {
+function sendJoin() {
   if (!live || !canWrite || state.localJoin) return;
   if (request(createJoin(), `${identity.name || "Player"} · ${text.title}`)) {
     state = markJoined(state);
+    render();
+  }
+}
+
+join.addEventListener("click", sendJoin);
+
+again.addEventListener("click", () => {
+  if (!live || !canWrite || !state.result || !selfSeat(state, identity.addr)) return;
+  if (request(createAgain(state), `${identity.name || "Player"} · ${text.title}`)) {
+    againAsked = state.round;
     render();
   }
 });
@@ -289,7 +313,7 @@ function scheduleRender() {
   });
 }
 
-const listening = host.setUpdateListener((update) => {
+host.setUpdateListener((update) => {
   const payload = update?.payload ?? update;
   const sender = updateSender(update);
   if (deployer && sender === deployer && payload?.kind === "board") {
@@ -299,23 +323,50 @@ const listening = host.setUpdateListener((update) => {
   state = reduce(state, update, deployer);
   if (hosting && isRequest(payload)) {
     referee = refereeApply(referee, payload, sender);
-    publish();
   }
+  noteReplay(update);
+  if (hosting) publish();
+  if (replayed) autoJoin();
   scheduleRender();
 });
 
-Promise.resolve(listening).then(() => {
-  replayed = true;
-  publish();
-  scheduleRender();
-});
+// The host answers `setUpdateListener` at once and delivers the stored log
+// after it, each update naming the newest stored serial. The referee publishes,
+// and the page joins, only once the log is in: a reopen never publishes a stale
+// or empty board, and a seated player never asks for a seat again. A fresh
+// instance has no log: a short wait stands in for it.
+let replaying = false;
+function noteReplay(update) {
+  const info = update?.info;
+  if (!info || typeof info.serial !== "number" || typeof info.max_serial !== "number") return;
+  if (info.serial >= info.max_serial) {
+    replaying = false;
+    replayed = true;
+  } else {
+    // Still coming in, even if the wait for it already ran out.
+    replaying = true;
+    replayed = false;
+  }
+}
+
+let autoJoined = false;
+/// Opening the arena takes a free seat; with both seats taken the page watches.
+function autoJoin() {
+  if (autoJoined || !live || !canWrite || state.localJoin) return;
+  autoJoined = true;
+  if (selfSeat(state, identity.addr)) return;
+  if (state.ready && state.seats.x && state.seats.o) return;
+  sendJoin();
+}
 
 render();
 setTimeout(() => {
-  if (live && canWrite && !state.localJoin && !selfSeat(state, identity.addr)) {
-    join.click();
-  }
-});
+  if (replaying) return;
+  replayed = true;
+  if (hosting) publish();
+  autoJoin();
+  scheduleRender();
+}, REPLAY_WAIT_MS);
 
 function previewHost() {
   return {

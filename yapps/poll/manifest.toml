@@ -47,3 +47,19 @@ options = [{ id = "single", label = "One answer", l10n = { tr = "Tek cevap", de 
 [yappers.l10n.tr]
 name = "Anket"
 description = "En fazla on cevaplı tek bir soru sor; sohbetteki herkes oy verir ve sonucu görür."
+
+[yappers.l10n.de]
+name = "Umfrage"
+description = "Stell eine Frage mit bis zu zehn Antworten; alle im Chat stimmen ab und sehen das Ergebnis."
+
+[yappers.l10n.es]
+name = "Encuesta"
+description = "Haz una pregunta con hasta diez respuestas; todos en el chat votan y ven el recuento."
+
+[yappers.l10n.fr]
+name = "Sondage"
+description = "Pose une question avec jusqu'à dix réponses ; tout le monde dans la discussion vote et voit le résultat."
+
+[yappers.l10n.pt-BR]
+name = "Enquete"
+description = "Faça uma pergunta com até dez respostas; todos na conversa votam e veem a contagem."

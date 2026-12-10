@@ -14,10 +14,10 @@
 //      word's length;
 //   2. guessers send their guesses as updates; the host stores them in arrival
 //      order, without knowing the word;
-//   3. the drawer's device sees a matching guess (or the time runs out) and
-//      reveals { word, salt }; the host checks the hash, that the word is in
-//      the list, and its length, then scores the first matching guess in its
-//      own arrival order.
+//   3. the drawer's device sees a matching guess (or the host says the time is
+//      up, by its own clock: `timeUp`) and reveals { word, salt }; the host
+//      checks the hash, that the word is in the list, and its length, then
+//      scores the first matching guess in its own arrival order.
 //
 // The secret word is therefore never in any shared message before the round
 // ends, and the salt keeps the short public list from being tried against the
@@ -197,6 +197,8 @@ export function settingsFromSetup(values) {
 export function blankGame(settings = settingsFromSetup(null)) {
   return {
     rev: 0,
+    // Which game this is: a new game's round 1 is not the last game's round 1.
+    match: 0,
     phase: "lobby",
     round: 0,
     rounds: settings.rounds,
@@ -207,6 +209,9 @@ export function blankGame(settings = settingsFromSetup(null)) {
     len: 0,
     commit: null,
     endsAt: null,
+    // The host's clock passed `endsAt` in the drawing phase: no more guesses
+    // count and the drawer reveals.
+    timeUp: false,
     word: null,
     solver: null,
     outcome: null,
@@ -233,6 +238,7 @@ export function cleanGame(payload) {
     : [];
   return {
     rev: int(payload.rev, 0, 1e9, 0),
+    match: int(payload.match, 0, 1e9, 0),
     phase: payload.phase,
     round: int(payload.round, 0, 100, 0),
     rounds: int(payload.rounds, 1, 30, 6),
@@ -243,6 +249,7 @@ export function cleanGame(payload) {
     len: int(payload.len, 0, 40, 0),
     commit: /^[0-9a-f]{64}$/.test(stringOrEmpty(payload.commit)) ? payload.commit : null,
     endsAt: typeof payload.endsAt === "number" && Number.isFinite(payload.endsAt) ? payload.endsAt : null,
+    timeUp: payload.timeUp === true,
     word: payload.word === null || payload.word === undefined ? null : cleanText(payload.word, MAX_GUESS_LEN),
     solver: typeof payload.solver === "string" && payload.solver ? payload.solver.slice(0, 128) : null,
     outcome: OUTCOMES.includes(payload.outcome) ? payload.outcome : null,
@@ -326,6 +333,7 @@ function beginRound(host, now) {
   game.outcome = null;
   game.gain = 0;
   game.endsAt = now + PICK_MS;
+  game.timeUp = false;
   host.guesses = [];
 }
 
@@ -337,6 +345,7 @@ function endRound(host, now, outcome, word = null, solver = null, gain = 0) {
   game.solver = solver;
   game.gain = gain;
   game.endsAt = now + BETWEEN_MS;
+  game.timeUp = false;
 }
 
 function addScore(game, addr, points) {
@@ -349,6 +358,7 @@ export function startGame(host, now) {
   const game = host.game;
   if (game.players.length < 2 || (game.phase !== "lobby" && game.phase !== "over")) return false;
   for (const player of game.players) player.s = 0;
+  game.match += 1;
   game.round = 1;
   beginRound(host, now);
   bump(host);
@@ -429,7 +439,7 @@ export function hostFold(host, update, now, selfAddr) {
   }
 
   if (payload.kind === "guess") {
-    if (game.phase !== "draw" || payload.round !== game.round || sender === game.drawer) return false;
+    if (game.phase !== "draw" || game.timeUp || payload.round !== game.round || sender === game.drawer) return false;
     if (!playerOf(game, sender)) return false;
     const word = normalize(cleanText(payload.w, MAX_GUESS_LEN));
     if (!word || host.guesses.length >= MAX_GUESSES) return false;
@@ -478,6 +488,11 @@ export function hostTick(host, now) {
     bump(host);
     return true;
   }
+  if (game.phase === "draw" && now > game.endsAt && !game.timeUp) {
+    game.timeUp = true;
+    bump(host);
+    return true;
+  }
   if (game.phase === "between" && now > game.endsAt) {
     if (game.round >= game.rounds) {
       game.phase = "over";
@@ -501,7 +516,10 @@ export function hostResume(host, now) {
   const game = host.game;
   if (game.endsAt === null || game.endsAt > now) return false;
   if (game.phase === "pick") game.endsAt = now + PICK_MS;
-  else if (game.phase === "draw") game.endsAt = now + game.secs * 1000;
+  else if (game.phase === "draw") {
+    game.endsAt = now + game.secs * 1000;
+    game.timeUp = false;
+  }
   else if (game.phase === "between") game.endsAt = now + 3000;
   else return false;
   bump(host);

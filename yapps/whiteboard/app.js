@@ -154,6 +154,7 @@ let liveTimer = null;
 let channel = null;
 let liveOff = false;
 let clearedNotice = false;
+let sendFailed = false;
 
 const title = document.getElementById("title");
 const previewBanner = document.getElementById("preview");
@@ -235,6 +236,7 @@ function scheduleRedraw() {
 
 function renderStatus() {
   if (!canWrite) status.textContent = text.readOnly;
+  else if (sendFailed) status.textContent = text.sendFailed;
   else if (liveOff) status.textContent = text.live;
   else if (clearedNotice) status.textContent = text.cleared;
   else status.textContent = text.ready;
@@ -300,8 +302,12 @@ function setTool(next) {
 function queueSend(payload) {
   try {
     host.sendUpdate(payload, "");
+    sendFailed = false;
+    return true;
   } catch (_) {
+    sendFailed = true;
     status.textContent = text.sendFailed;
+    return false;
   }
 }
 
@@ -309,7 +315,13 @@ function flush() {
   flushTimer = null;
   const batch = outbox;
   outbox = [];
-  for (const payload of packBatches(batch)) queueSend(payload);
+  for (const payload of packBatches(batch)) {
+    // A stroke nobody else will get is not kept on this page either.
+    if (!queueSend(payload)) {
+      for (const stroke of payload.strokes) local.delete(stroke.i);
+      scheduleRedraw();
+    }
+  }
 }
 
 function commit(strokes) {

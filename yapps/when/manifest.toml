@@ -69,3 +69,19 @@ options = [{ id = "h1", label = "1 hour", l10n = { tr = "1 saat", de = "1 Stunde
 [yappers.l10n.tr]
 name = "Buluşma planlayıcı"
 description = "Sohbetteki herkese uyan bir zaman bul."
+
+[yappers.l10n.de]
+name = "Terminfinder"
+description = "Finde eine Zeit, die allen im Chat passt."
+
+[yappers.l10n.es]
+name = "Planificador de horarios"
+description = "Encuentra una hora que le vaya bien a todo el chat."
+
+[yappers.l10n.fr]
+name = "Planificateur de rendez-vous"
+description = "Trouve un moment qui convient à tout le monde dans la discussion."
+
+[yappers.l10n.pt-BR]
+name = "Planejador de horários"
+description = "Encontre um horário que sirva para todos na conversa."

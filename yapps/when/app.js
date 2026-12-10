@@ -10,6 +10,8 @@ import {
   clock,
   createMark,
   createRange,
+  dayOffsets,
+  daysFor,
   formatIso,
   formatOffset,
   heat,
@@ -309,13 +311,17 @@ host.setUpdateListener((update) => {
   scheduleRender();
 });
 
-if (live && canWrite && deployer && deployer === self) {
-  // The sender's page fixes the planner's time zone (and a blank start day) once.
+if (live && canWrite && deployer && deployer === self && host.yappers?.isHost === true) {
+  // The sending device's page fixes the planner's time zone (and a blank start
+  // day) once; a sibling device of the sender, maybe in another zone, never does.
   later(() => {
     if (!state.planner || state.range) return;
     const offset = viewerOffsetAt(Date.now());
+    const start = state.planner.start || formatIso(Date.now() + offset * 60_000);
+    const days = daysFor(start, state.planner.endText);
+    const offs = dayOffsets(start, days, state.planner.fromHour, viewerOffsetAt);
     try {
-      host.sendUpdate(createRange(offset, state.planner.start || formatIso(Date.now() + offset * 60_000)), "");
+      host.sendUpdate(createRange(offset, start, offs), "");
     } catch (_) {
       // The planner still works with each viewer's own zone.
     }

@@ -65,7 +65,7 @@ export function reduce(state, update, deployer) {
   if (!isDeployer(update, deployer)) return state;
   if (payload.kind !== "board") return state;
   const board = normaliseBoard(payload.board) ?? Array(9).fill(null);
-  const round = Number.isInteger(payload.round) && payload.round >= 0 ? payload.round : 0;
+  const round = Number.isSafeInteger(payload.round) && payload.round >= 0 ? payload.round : 0;
   const result =
     payload.result === "x" || payload.result === "o" || payload.result === "draw"
       ? payload.result
@@ -102,6 +102,11 @@ export function createMove(state, cell) {
     cell,
     round: state.round,
   };
+}
+
+/// A seated player's request for the next round, once this one has a result.
+export function createAgain(state) {
+  return { v: VERSION, type: "again", kind: "again", round: state.round };
 }
 
 export function selfSeat(state, self) {
@@ -142,11 +147,24 @@ export function refereeApply(referee, payload, sender) {
     if (!referee.seats.o) return { ...referee, seats: { ...referee.seats, o: sender.slice(0, 128) } };
     return referee;
   }
+  if (kind === "again") {
+    // The next round, asked by a player of this one after its result: the
+    // seats swap, so each player opens every other round.
+    if (!referee.result || payload.round !== referee.round) return referee;
+    if (sender !== referee.seats.x && sender !== referee.seats.o) return referee;
+    return {
+      board: Array(9).fill(null),
+      seats: { x: referee.seats.o, o: referee.seats.x },
+      turn: "x",
+      result: null,
+      round: referee.round + 1,
+    };
+  }
   if (kind !== "move" || referee.result) return referee;
   if (sender !== referee.seats[referee.turn]) return referee;
   const cell = payload.cell;
   if (!Number.isInteger(cell) || cell < 0 || cell > 8 || referee.board[cell]) return referee;
-  if (Number.isInteger(payload.round) && payload.round !== referee.round) return referee;
+  if (payload.round !== referee.round) return referee;
   const board = referee.board.slice();
   board[cell] = referee.turn;
   return {
@@ -174,5 +192,5 @@ export function boardPayload(referee) {
 /// Whether `payload` is a request the referee reads.
 export function isRequest(payload) {
   const kind = payload?.type ?? payload?.kind;
-  return payload?.v === VERSION && (kind === "join" || kind === "move");
+  return payload?.v === VERSION && (kind === "join" || kind === "move" || kind === "again");
 }

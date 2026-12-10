@@ -61,9 +61,104 @@ const COPY = {
     joinLabel: "Oyuna katıl",
     opponentHere: "Rakibin oyunu açmış.",
   },
+  de: {
+    title: "Tic-Tac-Toe",
+    subtitle: "Zwei Spieler, ein Brett. Alle anderen schauen zu.",
+    you: "Du",
+    waiting: "Warte auf einen zweiten Spieler…",
+    watching: "Du schaust diesem Spiel zu.",
+    yourTurn: (symbol) => `Du bist dran: ${symbol}`,
+    turn: (name, symbol) => `${name} ist dran: ${symbol}`,
+    won: (name, symbol) => `${name} gewinnt als ${symbol}.`,
+    draw: "Unentschieden.",
+    legend: (x, o) => `X ${x} · O ${o}`,
+    rematch: "Revanche",
+    rematchWaiting: "Warte auf den anderen Spieler…",
+    rematchVoted: "Deine Stimme für eine Revanche ist abgegeben.",
+    cell: (row, column, value) =>
+      `Reihe ${row}, Spalte ${column}: ${value || "leer"}`,
+    readOnly: "Dieser Chat ist hier schreibgeschützt.",
+    sendFailed: "Dieser Zug konnte nicht gesendet werden. Versuch es noch einmal.",
+    preview: "Vorschau — öffne diese App in Yappers, um mit jemandem zu spielen.",
+    joinLabel: "Mitspielen",
+    opponentHere: "Dein Gegner hat das Spiel geöffnet.",
+  },
+  es: {
+    title: "Tres en raya",
+    subtitle: "Dos jugadores, un tablero. Los demás miran.",
+    you: "Tú",
+    waiting: "Esperando a un segundo jugador…",
+    watching: "Estás viendo esta partida.",
+    yourTurn: (symbol) => `Te toca: ${symbol}`,
+    turn: (name, symbol) => `Le toca a ${name}: ${symbol}`,
+    won: (name, symbol) => `${name} gana con ${symbol}.`,
+    draw: "Empate.",
+    legend: (x, o) => `X ${x} · O ${o}`,
+    rematch: "Revancha",
+    rematchWaiting: "Esperando al otro jugador…",
+    rematchVoted: "Tu voto para la revancha está enviado.",
+    cell: (row, column, value) =>
+      `Fila ${row}, columna ${column}: ${value || "vacía"}`,
+    readOnly: "Este chat es de solo lectura aquí.",
+    sendFailed: "No se pudo enviar esa jugada. Inténtalo de nuevo.",
+    preview: "Vista previa — abre esta app en Yappers para jugar con alguien.",
+    joinLabel: "Unirse a la partida",
+    opponentHere: "Tu rival tiene la partida abierta.",
+  },
+  fr: {
+    title: "Morpion",
+    subtitle: "Deux joueurs, une grille. Les autres regardent.",
+    you: "Toi",
+    waiting: "En attente d'un second joueur…",
+    watching: "Tu regardes cette partie.",
+    yourTurn: (symbol) => `À toi : ${symbol}`,
+    turn: (name, symbol) => `Au tour de ${name} : ${symbol}`,
+    won: (name, symbol) => `${name} gagne avec les ${symbol}.`,
+    draw: "Match nul.",
+    legend: (x, o) => `X ${x} · O ${o}`,
+    rematch: "Revanche",
+    rematchWaiting: "En attente de l'autre joueur…",
+    rematchVoted: "Ton vote pour une revanche est envoyé.",
+    cell: (row, column, value) =>
+      `Ligne ${row}, colonne ${column} : ${value || "vide"}`,
+    readOnly: "Cette discussion est en lecture seule ici.",
+    sendFailed: "Ce coup n'a pas pu être envoyé. Réessaie.",
+    preview: "Aperçu — ouvre cette appli dans Yappers pour jouer avec quelqu'un.",
+    joinLabel: "Rejoindre la partie",
+    opponentHere: "Ton adversaire a la partie ouverte.",
+  },
+  "pt-BR": {
+    title: "Jogo da velha",
+    subtitle: "Dois jogadores, um tabuleiro. Os outros assistem.",
+    you: "Você",
+    waiting: "Esperando um segundo jogador…",
+    watching: "Você está assistindo a esta partida.",
+    yourTurn: (symbol) => `Sua vez: ${symbol}`,
+    turn: (name, symbol) => `Vez de ${name}: ${symbol}`,
+    won: (name, symbol) => `${name} venceu com ${symbol}.`,
+    draw: "Deu velha: empate.",
+    legend: (x, o) => `X ${x} · O ${o}`,
+    rematch: "Revanche",
+    rematchWaiting: "Esperando o outro jogador…",
+    rematchVoted: "Seu voto de revanche foi enviado.",
+    cell: (row, column, value) =>
+      `Linha ${row}, coluna ${column}: ${value || "vazia"}`,
+    readOnly: "Esta conversa é somente leitura aqui.",
+    sendFailed: "Não foi possível enviar essa jogada. Tente de novo.",
+    preview: "Prévia — abra este app no Yappers para jogar com alguém.",
+    joinLabel: "Entrar no jogo",
+    opponentHere: "Seu adversário está com o jogo aberto.",
+  },
 };
 
-const locale = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en";
+function pickLocale(language) {
+  const tag = String(language || "en").toLowerCase();
+  if (tag.startsWith("pt")) return "pt-BR";
+  const base = tag.split("-")[0];
+  return Object.prototype.hasOwnProperty.call(COPY, base) ? base : "en";
+}
+
+const locale = pickLocale(globalThis.navigator?.language);
 const text = COPY[locale];
 const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();
@@ -214,10 +309,9 @@ host.setUpdateListener((update) => {
 
 // A room compacts from what `exportState` hands the host; the first update of
 // a carried room then restores the board (`reduce` reads `update.yappers.carry`).
+// The host's `webxdc.yappers` is frozen; `exportState` is its one setter.
 try {
-  if (host.yappers && Object.isExtensible(host.yappers)) {
-    host.yappers.exportState = () => exportState(state);
-  }
+  if (host.yappers) host.yappers.exportState = () => exportState(state);
 } catch (_) {}
 
 // Realtime only says who has the game open. Moves never ride it: without it

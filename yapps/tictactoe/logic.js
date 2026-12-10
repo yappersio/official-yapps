@@ -39,6 +39,13 @@ function compareNode(left, right) {
   return 0;
 }
 
+// An op id starts with its author's address (`newOpId`), so a member who
+// re-sends someone else's operation under its own address does not take that
+// operation's place on a device where the copy arrives first.
+function ownOp(op, addr) {
+  return op.startsWith(`${addr.slice(0, 16)}-`);
+}
+
 function newOpId(identity, now) {
   const random =
     globalThis.crypto?.randomUUID?.() ??
@@ -184,6 +191,16 @@ function loadCarry(state, carried) {
   return state;
 }
 
+// A held operation seen again: this device's own echo brings its verified
+// sequence; any other copy changes nothing.
+function settle(existing, base, state) {
+  if (existing.provisional && !base.provisional && existing.by === base.by) {
+    existing.sequence = base.sequence;
+    existing.provisional = false;
+  }
+  return state;
+}
+
 export function reduce(state, update) {
   const payload = update?.payload ?? update;
   if (update?.yappers?.carry === true) return loadCarry(state, payload);
@@ -196,17 +213,19 @@ export function reduce(state, update) {
     sequence: sender.sequence ?? numberOrZero(payload.at),
     by: sender.addr,
     byName: sender.name.slice(0, 80),
+    // This page's own operation before its echo brings the verified sequence.
+    provisional: sender.sequence === null,
   };
-  if (!base.op) return state;
+  if (!base.op || !ownOp(base.op, base.by)) return state;
 
   if (payload.kind === "join") {
-    if (state.joins[base.op]) return state;
+    if (state.joins[base.op]) return settle(state.joins[base.op], base, state);
     state.joins[base.op] = base;
     return state;
   }
 
   if (payload.kind === "move") {
-    if (state.moves[base.op]) return state;
+    if (state.moves[base.op]) return settle(state.moves[base.op], base, state);
     if (
       !Number.isInteger(payload.cell) ||
       payload.cell < 0 ||
@@ -235,7 +254,7 @@ export function reduce(state, update) {
   }
 
   if (payload.kind === "rematch") {
-    if (state.votes[base.op]) return state;
+    if (state.votes[base.op]) return settle(state.votes[base.op], base, state);
     if (
       !Number.isInteger(payload.round) ||
       payload.round < 0 ||

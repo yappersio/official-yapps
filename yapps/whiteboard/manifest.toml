@@ -18,3 +18,19 @@ theme = "app"
 [yappers.l10n.tr]
 name = "Beyaz Tahta"
 description = "Sohbet için ortak bir çizim tahtası."
+
+[yappers.l10n.de]
+name = "Whiteboard"
+description = "Eine gemeinsame Zeichentafel für den Chat."
+
+[yappers.l10n.es]
+name = "Pizarra"
+description = "Una pizarra compartida para dibujar en el chat."
+
+[yappers.l10n.fr]
+name = "Tableau blanc"
+description = "Un tableau partagé pour dessiner dans la discussion."
+
+[yappers.l10n.pt-BR]
+name = "Quadro branco"
+description = "Um quadro compartilhado para desenhar na conversa."

@@ -48,3 +48,19 @@ default = 90
 [yappers.l10n.tr]
 name = "Çiz ve tahmin et"
 description = "Sohbet için çizim ve tahmin oyunu."
+
+[yappers.l10n.de]
+name = "Zeichnen & Raten"
+description = "Ein Zeichen- und Ratespiel für den Chat."
+
+[yappers.l10n.es]
+name = "Dibuja y adivina"
+description = "Un juego de dibujar y adivinar para el chat."
+
+[yappers.l10n.fr]
+name = "Dessine et devine"
+description = "Un jeu de dessin et de devinettes pour la discussion."
+
+[yappers.l10n.pt-BR]
+name = "Desenhe e adivinhe"
+description = "Um jogo de desenhar e adivinhar para a conversa."

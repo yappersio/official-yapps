@@ -18,3 +18,19 @@ theme = "app"
 [yappers.l10n.tr]
 name = "XOX"
 description = "Bir arkadaşınla sırayla XOX oyna."
+
+[yappers.l10n.de]
+name = "Tic-Tac-Toe"
+description = "Spiel Tic-Tac-Toe mit einem Freund, Zug um Zug."
+
+[yappers.l10n.es]
+name = "Tres en raya"
+description = "Juega al tres en raya con un amigo, jugada a jugada."
+
+[yappers.l10n.fr]
+name = "Morpion"
+description = "Joue au morpion avec un ami, coup par coup."
+
+[yappers.l10n.pt-BR]
+name = "Jogo da velha"
+description = "Jogue jogo da velha com um amigo, jogada a jogada."

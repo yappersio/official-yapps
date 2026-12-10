@@ -94,7 +94,7 @@ test("a spectator's move is never played", () => {
     by: zoe.addr,
     byName: zoe.name,
     at: 1,
-    op: "spectator-root",
+    op: "zoe-spectator-root",
   };
   state = deliver(state, spectatorMove, zoe);
   const game = derive(state);
@@ -114,7 +114,7 @@ test("the verified sender, not the payload's by field, decides the turn", () => 
     by: ada.addr,
     byName: ada.name,
     at: 2_000,
-    op: "forged-first",
+    op: "emre-forged-first",
   };
   // Emre delivers a move that claims Ada wrote it. The host metadata says Emre,
   // so it is a wrong-turn root and is ignored, not allowed to freeze the game.
@@ -265,7 +265,7 @@ test("the roster freezes at the first move and ignores a later join", () => {
     kind: "join",
     prev: null,
     at: 1,
-    op: "late-join",
+    op: "aaa-late-join",
   };
   state = deliver(state, late, earlyJoiner);
   const game = derive(state);
@@ -357,7 +357,7 @@ test("the app paints a replay once, not once per update", async () => {
       by: ada.addr,
       byName: ada.name,
       at: 2_000 + index,
-      op: `junk-${index}`,
+      op: `ada-junk-${index}`,
       roster: [],
     };
     host.receive(junk, ada, { sequence: index + 2 });
@@ -530,4 +530,85 @@ test("hostile payloads never throw out of the reducer", () => {
   }
   state = reduce(state, makeUpdate({ kind: "carry", round: "x", players: 5 }, zoe, 2, [], { carry: true }));
   assert.equal(derive(state).players.length, 2);
+});
+
+// Final review: replays by another member, the own echo, compaction, languages.
+
+test("a member who re-sends a player's move under its own address changes nothing, in any order", () => {
+  const boards = [];
+  for (const copyFirst of [false, true]) {
+    let { state } = joined();
+    const move = createMove(derive(state), 4, ada, 2_000);
+    const original = makeUpdate(move, ada, 3);
+    const copy = makeUpdate(structuredClone(move), zoe, 1);
+    for (const update of copyFirst ? [copy, original] : [original, copy]) {
+      state = reduce(state, update);
+    }
+    const game = derive(state);
+    assert.equal(game.board[4], "X", copyFirst ? "copy first" : "original first");
+    assert.equal(game.nextAddr, emre.addr);
+    boards.push(game.board);
+  }
+  assert.deepEqual(boards[0], boards[1]);
+});
+
+test("this device's own move takes the verified sequence when its echo arrives", () => {
+  let { state } = joined();
+  const move = createMove(derive(state), 4, ada, 2_000);
+  // The page applies its own move at once, without a host sequence.
+  state = reduce(state, { payload: move, yappers: { sender: { addr: ada.addr } } });
+  state = reduce(state, makeUpdate(move, ada, 7));
+  assert.equal(exportState(state).moves[0].sequence, 7);
+  assert.equal(derive(state).board[4], "X");
+});
+
+/// A host whose `webxdc.yappers` is frozen with an `exportState` accessor, as
+/// the Yappers shim builds it.
+function frozenExportHost(addr, name) {
+  const peer = new FakePeer(addr, name);
+  const holder = { fn: null };
+  const yappers = { ...peer.yappers };
+  Object.defineProperty(yappers, "exportState", {
+    enumerable: true,
+    get: () => holder.fn,
+    set: (value) => {
+      holder.fn = typeof value === "function" ? value : null;
+    },
+  });
+  peer.yappers = Object.freeze(yappers);
+  return { peer, holder };
+}
+
+test("the page hands its state to the host's frozen exportState accessor", async () => {
+  const { peer, holder } = frozenExportHost("ada", "Ada");
+  const app = await loadApp("../yapps/tictactoe/app.js", peer);
+  receiveJoins(peer);
+  app.flushFrames();
+  assert.equal(typeof holder.fn, "function", "exportState is registered");
+  const carried = holder.fn();
+  assert.equal(carried.kind, "carry");
+  assert.equal(carried.players.length, 2);
+  app.restore();
+});
+
+function receiveJoins(peer) {
+  peer.receive(createJoin(ada, 1_000), ada, { sequence: 1 });
+  peer.receive(createJoin(emre, 1_001), emre, { sequence: 1 });
+}
+
+test("the page speaks the six languages", async () => {
+  for (const [language, title] of [
+    ["en", "Tic-tac-toe"],
+    ["tr", "XOX"],
+    ["de", "Tic-Tac-Toe"],
+    ["es", "Tres en raya"],
+    ["fr", "Morpion"],
+    ["pt-BR", "Jogo da velha"],
+  ]) {
+    const peer = new FakePeer("ada", "Ada");
+    const app = await loadApp("../yapps/tictactoe/app.js", peer, language);
+    assert.equal(app.document.getElementById("title").textContent, title, language);
+    assert.equal(app.document.documentElement.lang, language);
+    app.restore();
+  }
 });

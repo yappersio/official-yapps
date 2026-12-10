@@ -427,7 +427,7 @@ test("an accept after the accepter moved is not a draw", () => {
   room.network.deliver(room.peer(EMRE));
   // A modified client accepts the lapsed offer at the new head.
   const head = room.game(EMRE).head;
-  room.inject(EMRE, { v: 1, type: "accept", kind: "accept", round: 0, prev: head, offer, by: "emre", at: 50, op: "late-accept" });
+  room.inject(EMRE, { v: 1, type: "accept", kind: "accept", round: 0, prev: head, offer, by: "emre", at: 50, op: "emre-late-accept" });
   const view = replays(room);
   assert.equal(view.result, null);
 });
@@ -544,7 +544,7 @@ test("referee: requests are plain and peer operations are ignored", () => {
   assert.equal(createMove(game, "d2d4", ADA), null);
   assert.deepEqual(createDrawAccept(game, EMRE), { v: 1, type: "accept", kind: "accept", round: 0 });
   assert.deepEqual(createResign(game, ADA), { v: 1, type: "resign", kind: "resign", round: 0 });
-  const p2pMove = { v: 1, type: "move", kind: "move", round: 0, prev: null, uci: "e7e5", by: "emre", at: 1, op: "x" };
+  const p2pMove = { v: 1, type: "move", kind: "move", round: 0, prev: null, uci: "e7e5", by: "emre", at: 1, op: "emre-x" };
   state = reduce(state, makeUpdate(p2pMove, EMRE, 2), BOT);
   assert.deepEqual(derive(state).history, ["e4"]);
   // Seats are requested before the game starts.
@@ -740,4 +740,112 @@ test("app: refereed game sends requests and waits for the bot's board", async ()
   app.flushFrames();
   assert.deepEqual(nodeText(doc.getElementById("history")), "1. e4");
   app.restore();
+});
+
+// ---------------------------------------------------------------------------
+// Final review: replays by another member, stale accepts, compaction, languages.
+
+test("a member who re-sends a player's move under its own address changes nothing, in any order", () => {
+  const room = seated();
+  const move = room.move(ADA, "e2e4");
+  room.inject(ZOE, structuredClone(move));
+  for (const copyFirst of [false, true]) {
+    const log = [...room.network.log];
+    const copy = log.pop();
+    if (copyFirst) log.splice(log.length - 1, 0, copy);
+    else log.push(copy);
+    let state = initialState();
+    for (const entry of log) state = reduce(state, makeUpdate(entry.payload, entry.from, entry.sequence));
+    const view = derive(state);
+    assert.deepEqual(view.history, ["e4"], copyFirst ? "copy first" : "original first");
+    assert.equal(view.turnAddr, "emre");
+  }
+});
+
+test("an accept that points back at an offer the accepter already answered by moving is not a draw", () => {
+  const room = seated();
+  room.act(ADA, (game, _s, now) => createDrawOffer(game, ADA, now));
+  room.move(ADA, "e2e4");
+  room.network.deliver(room.peer(EMRE));
+  const offer = room.game(EMRE).offers.w;
+  assert.ok(offer);
+  // Emre declines by moving; the game goes on.
+  room.move(EMRE, "e7e5");
+  room.move(ADA, "d2d4");
+  room.network.deliver(room.peer(EMRE));
+  const moves = Object.values(room.peer(EMRE).state.rounds[0].moves);
+  const e4 = moves.find((move) => move.uci === "e2e4").op;
+  // A modified client accepts the old offer, naming the ply where it stood.
+  for (const [index, prev] of [e4, null].entries()) {
+    room.inject(EMRE, { v: 1, type: "accept", kind: "accept", round: 0, prev, offer, by: "emre", at: 60 + index, op: `emre-stale-${index}` });
+  }
+  const view = replays(room);
+  assert.equal(view.result, null);
+  assert.deepEqual(view.history, ["e4", "e5", "d4"]);
+});
+
+test("app: the page hands its state to the host's frozen exportState accessor", async () => {
+  const network = new Network();
+  const peer = network.peer(ADA.addr, ADA.name);
+  let exported = null;
+  const yappers = { ...peer.yappers };
+  Object.defineProperty(yappers, "exportState", {
+    enumerable: true,
+    get: () => exported,
+    set: (value) => {
+      exported = typeof value === "function" ? value : null;
+    },
+  });
+  peer.yappers = Object.freeze(yappers);
+  const app = await loadApp("../yapps/chess/app.js", peer);
+  assert.equal(typeof exported, "function", "exportState is registered");
+  assert.equal(exported().kind, "carry");
+  app.restore();
+});
+
+test("app: the page speaks the six languages", async () => {
+  for (const [language, title, white] of [
+    ["en", "Chess", "Play White"],
+    ["tr", "Satranç", "Beyazla oyna"],
+    ["de", "Schach", "Weiß spielen"],
+    ["es", "Ajedrez", "Jugar con blancas"],
+    ["fr", "Échecs", "Jouer les blancs"],
+    ["pt-BR", "Xadrez", "Jogar de brancas"],
+  ]) {
+    const { app } = await openApp(ADA, { language });
+    const doc = app.document;
+    assert.equal(doc.getElementById("title").textContent, title, language);
+    assert.equal(doc.getElementById("sit-w").textContent, white, language);
+    assert.equal(doc.documentElement.lang, language);
+    app.flushFrames();
+    const label = doc.getElementById("board").children[0].getAttribute("aria-label");
+    assert.ok(label && !/undefined/.test(label), `${language}: ${label}`);
+    app.restore();
+  }
+});
+
+test("hostile payloads never throw, never pollute a prototype and never change the game", () => {
+  const room = seated();
+  room.move(ADA, "e2e4");
+  const head = room.game(EMRE).head;
+  for (const payload of [
+    null, 7, "move", [], { v: 1 }, { v: 1, kind: "move" },
+    { v: 1, kind: "move", op: "__proto__", round: 0, prev: head, uci: "e7e5" },
+    { v: 1, kind: "move", op: "constructor", round: 0, prev: head, uci: "e7e5" },
+    { v: 1, kind: "move", op: "zoe-nan", round: Number.NaN, prev: head, uci: "e7e5" },
+    { v: 1, kind: "move", op: "zoe-obj", round: 0, prev: { a: 1 }, uci: { toString: "x" }, roster: "x" },
+    { v: 1, kind: "sit", op: "zoe-sit", color: "w", seen: { length: 1e9 } },
+    { v: 1, kind: "accept", op: "zoe-acc", round: 0, prev: head, offer: ["x"] },
+    { v: 1, kind: "rematch", op: "zoe-vote", round: 1e12 },
+    { v: 1, kind: "board", op: "zoe-board", moves: ["e7e5"], result: { kind: "checkmate", winner: "b" } },
+  ]) {
+    room.inject(ZOE, payload);
+  }
+  room.inject(ZOE, { kind: "carry", nodes: "x", players: 5 });
+  const view = replays(room);
+  assert.deepEqual(view.history, ["e4"]);
+  assert.equal(view.mode, "p2p");
+  assert.equal(view.turnAddr, "emre");
+  assert.equal({}.uci, undefined);
+  assert.equal(Object.prototype.kind, undefined);
 });

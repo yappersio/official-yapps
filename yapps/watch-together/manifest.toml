@@ -18,3 +18,19 @@ theme = "app"
 [yappers.l10n.tr]
 name = "Birlikte izle"
 description = "Herkes aynı dosyayı seçer; oynat, duraklat ve sar ortaktır."
+
+[yappers.l10n.de]
+name = "Gemeinsam schauen"
+description = "Alle wählen dieselbe Datei; Abspielen, Pausieren und Spulen sind geteilt."
+
+[yappers.l10n.es]
+name = "Ver juntos"
+description = "Todos eligen el mismo archivo; reproducir, pausar y saltar se comparten."
+
+[yappers.l10n.fr]
+name = "Regarder ensemble"
+description = "Tout le monde choisit le même fichier ; lecture, pause et avance sont partagées."
+
+[yappers.l10n.pt-BR]
+name = "Assistir juntos"
+description = "Todos escolhem o mesmo arquivo; reproduzir, pausar e avançar são compartilhados."

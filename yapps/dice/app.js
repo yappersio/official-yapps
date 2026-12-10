@@ -233,7 +233,9 @@ const canWrite = host.yappers ? host.yappers.canWrite !== false : true;
 const self = host.selfAddr || "local";
 const selfName = stringOrEmpty(host.selfName).slice(0, 40);
 const hosting = live && canWrite && host.yappers?.isHost === true;
-const nonce = Math.random().toString(36).slice(2, 6);
+// A request id is this page's start time and a random tail, then a counter:
+// two opens of one member never reuse one, so no request is taken for answered.
+const nonce = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function stringOrEmpty(value) {
   return typeof value === "string" ? value : "";
@@ -418,8 +420,10 @@ host.setUpdateListener((update) => {
   if (hosting) {
     hostFold(keeper, update, self);
     const info = update?.info;
-    if (info && typeof info.serial === "number" && typeof info.max_serial === "number" && info.serial >= info.max_serial) {
-      caughtUp = true;
+    if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
+      // A stored update older than the newest one: the log is still coming in,
+      // even if the wait for it already ran out.
+      caughtUp = info.serial >= info.max_serial;
     }
     publish();
   }
@@ -434,11 +438,31 @@ if (hosting) {
     publish();
   }, 1500);
 }
-if (live && canWrite) {
+// The host counts the members who said hi (for a random member or teams). A
+// device says it once per name, not on every open.
+const HI_KEY = "dice-hi";
+if (live && canWrite && readStored(HI_KEY) !== selfName) {
   try {
     host.sendUpdate({ v: 1, kind: "hi", name: selfName }, "");
+    writeStored(HI_KEY, selfName);
   } catch (_) {
     // Not being counted among the members is not worth a message.
+  }
+}
+
+function readStored(key) {
+  try {
+    return globalThis.localStorage?.getItem(key) ?? null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeStored(key, value) {
+  try {
+    globalThis.localStorage?.setItem(key, value);
+  } catch (_) {
+    // Storage full or missing: the page says hi again next time.
   }
 }
 

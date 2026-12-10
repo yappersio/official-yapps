@@ -170,6 +170,8 @@ test("only the sending device keeps the ledger; members accept only the deployer
   const app = await loadApp("../yapps/boncuk/app.js", sender);
   await Promise.resolve();
   await Promise.resolve();
+  assert.equal(sender.sent.length, 0, "the keeper waits for a stored log first");
+  app.runTimers();
   assert.equal(sender.sent.length, 1, "the keeper opens the ledger after its replay");
   assert.equal(sender.sent[0].kind, "ledger");
   sender.receive(sender.sent[0], { addr: HOST, name: "Deniz" });
@@ -202,4 +204,59 @@ test("a member sees that the sender's host is away and reads its balance from th
   app.document.getElementById("show").emit("click");
   assert.match(nodeText(app.document.getElementById("private")), /Ton solde : 2/);
   app.restore();
+});
+
+// The real host answers `setUpdateListener` at once and delivers the stored log
+// later, each update naming the newest stored serial (`info.max_serial`).
+function deliverLogged(peer, payload, addr, serial, max) {
+  for (const listener of peer.listeners) {
+    listener({
+      payload,
+      yappers: { sender: { addr }, sequence: serial },
+      serial,
+      info: { serial, max_serial: max, document: "", summary: "", deletion: false },
+    });
+  }
+}
+
+test("a reopened keeper waits for its stored log and never republishes a fresh ledger", async () => {
+  const HOST = "deniz";
+  const now = Date.now();
+  const keeper = keeperInitial();
+  const [first] = keeperRevisions(keeper, now - 60_000);
+  const claim = createClaim("Ada", now - 50_000);
+  keeperClaim(keeper, claim, "ada", 2, now - 50_000, "Ada");
+  const [second] = keeperRevisions(keeper, now - 50_000);
+  const log = [
+    [first, HOST],
+    [claim, "ada"],
+    [second, HOST],
+  ];
+
+  const reopened = new FakePeer(HOST, "Deniz", { deployer: HOST, isHost: true });
+  const app = await loadApp("../yapps/boncuk/app.js", reopened);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(reopened.sent, [], "nothing is published before the stored log arrives");
+  log.forEach(([payload, addr], index) => deliverLogged(reopened, payload, addr, index + 1, log.length));
+  assert.deepEqual(reopened.sent, [], "the stored log needs no new revision");
+  app.runTimers();
+  assert.deepEqual(reopened.sent, [], "the fallback timer publishes nothing once caught up");
+  deliverLogged(reopened, createClaim("Bob"), "bob", 4, 4);
+  assert.equal(reopened.sent.length, 1);
+  assert.equal(reopened.sent[0].rev, 3);
+  assert.deepEqual(reopened.sent[0].balances, { bob: 1 });
+  assert.equal(reopened.sent[0].total, 2);
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /^1 bead claimed/);
+  app.restore();
+});
+
+test("a keeper's echo does not swallow a claim that arrived after its publish", () => {
+  const keeper = keeperInitial();
+  const [first] = keeperRevisions(keeper, 1_000);
+  keeperClaim(keeper, createClaim("Ada", 2_000), "ada", 2, 2_000, "Ada");
+  keeperAbsorb(keeper, first);
+  const [next] = keeperRevisions(keeper, 3_000);
+  assert.deepEqual(next?.balances, { ada: 1 });
 });

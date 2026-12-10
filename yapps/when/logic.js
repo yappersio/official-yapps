@@ -10,13 +10,17 @@
 //
 // The window is in the sender's time. The sender's page publishes its offset
 // (and the start date, when the sender left it empty) once, as the deployer's
-// `range` update; until then every viewer plans in their own offset, and the
-// marks stay right either way.
+// `range` update, with the offset of each day so a window that crosses a
+// daylight saving change keeps its wall-clock hours; until then every viewer
+// plans in their own offset, and the marks stay right either way.
 
 export const VERSION = 1;
+const MAX_DAYS_FOR_RANGES = 31;
 export const UNIT_MS = 30 * 60_000;
 export const MAX_DAYS = 31;
-export const MAX_RANGES = 200;
+/// One range per hour of a 31-day grid: alternate half hours, the most ranges a
+/// grid can make, still fit one update (about 12 kB).
+export const MAX_RANGES = MAX_DAYS_FOR_RANGES * 24;
 export const MAX_NAME = 40;
 export const MAX_TITLE = 80;
 export const DEFAULT_DAYS = 7;
@@ -111,10 +115,14 @@ export function initialState() {
   return { planner: null, setupSequence: null, range: null, rangeSequence: null, marks: new Map() };
 }
 
-function newer(left, right) {
+/// Across a member's devices the newest clock wins, then the device id.
+function newerAcross(left, right) {
   if (left.at !== right.at) return left.at > right.at;
-  if (left.sequence !== right.sequence) return left.sequence > right.sequence;
   return left.device > right.device;
+}
+
+function validOffset(value) {
+  return Number.isInteger(value) && value >= -14 * 60 && value <= 14 * 60 && value % 30 === 0;
 }
 
 /// Clean, sorted, merged [start, end] unit ranges (inclusive), at most MAX_RANGES.
@@ -157,20 +165,41 @@ export function reduce(state, update, deployer) {
     const sequence = sequenceOf(update);
     if (state.rangeSequence !== null && state.rangeSequence <= sequence) return state;
     const offset = payload.off;
-    if (!Number.isInteger(offset) || offset < -14 * 60 || offset > 14 * 60 || offset % 30 !== 0) return state;
+    if (!validOffset(offset)) return state;
     const start = parseIsoDate(payload.start) ? payload.start : "";
-    return { ...state, range: { start, off: offset }, rangeSequence: sequence };
+    const offs =
+      Array.isArray(payload.offs) && payload.offs.length <= MAX_DAYS && payload.offs.every(validOffset)
+        ? payload.offs.slice()
+        : [];
+    return { ...state, range: { start, off: offset, offs }, rangeSequence: sequence };
   }
 
   if (payload.kind === "mark") {
-    const key = {
+    // One device's marks follow its author sequence, whatever its clock says;
+    // across a member's devices the newest clock wins. Both depend only on the
+    // set of marks, so arrival order never matters.
+    const mark = {
       at: typeof payload.at === "number" && Number.isFinite(payload.at) ? payload.at : 0,
       sequence: sequenceOf(update),
       device: deviceOf(update),
+      ranges: cleanRanges(payload.r),
+      name: cleanText(payload.n, MAX_NAME),
     };
-    const held = state.marks.get(sender);
-    if (held && !newer(key, held.key)) return state;
-    state.marks.set(sender, { key, ranges: cleanRanges(payload.r), name: cleanText(payload.n, MAX_NAME) });
+    let held = state.marks.get(sender);
+    if (!held) {
+      held = { ranges: [], name: "", devices: new Map() };
+      // The map is the engine's own; changing an entry keeps a long replay linear.
+      state.marks.set(sender, held);
+    }
+    const before = held.devices.get(mark.device);
+    if (before && before.sequence >= mark.sequence) return state;
+    held.devices.set(mark.device, mark);
+    let current = null;
+    for (const candidate of held.devices.values()) {
+      if (current === null || newerAcross(candidate, current)) current = candidate;
+    }
+    held.ranges = current.ranges;
+    held.name = current.name;
     return { ...state };
   }
   return state;
@@ -195,10 +224,11 @@ export function buildGrid(state, { today, viewerOffset }) {
   const grid = [];
   for (let day = 0; day < days; day += 1) {
     const dayMs = base + day * 86_400_000;
+    const dayOffset = known ? (state.range.offs[day] ?? offset) : offset;
     const cells = [];
     for (let slot = 0; slot < cellsPerDay; slot += 1) {
       const wall = dayMs + (planner.fromHour * 60 + slot * planner.slotMinutes) * 60_000;
-      const startMs = wall - offset * 60_000;
+      const startMs = wall - dayOffset * 60_000;
       const first = Math.floor(startMs / UNIT_MS);
       cells.push({ startMs, endMs: startMs + planner.slotMinutes * 60_000, first, units: unitsPerCell });
     }
@@ -307,10 +337,37 @@ export function createMark(ranges, name, now = Date.now()) {
   return { v: VERSION, kind: "mark", r: ranges.flat(), n: cleanText(name, MAX_NAME), at: now };
 }
 
-/// The deployer's range update: its own offset rounded to a half hour.
-export function createRange(offsetMinutes, startIso) {
-  const rounded = Math.round(offsetMinutes / 30) * 30;
-  return { v: VERSION, kind: "range", off: Math.max(-14 * 60, Math.min(14 * 60, rounded)), start: startIso };
+function roundOffset(minutes) {
+  const rounded = Math.round(minutes / 30) * 30;
+  return Math.max(-14 * 60, Math.min(14 * 60, rounded));
+}
+
+/// The deployer's range update: its own offset rounded to a half hour, and the
+/// offset of each day of the window when it knows them.
+export function createRange(offsetMinutes, startIso, dayOffsetList = []) {
+  const offs = dayOffsetList.slice(0, MAX_DAYS).map(roundOffset);
+  return {
+    v: VERSION,
+    kind: "range",
+    off: roundOffset(offsetMinutes),
+    start: startIso,
+    ...(offs.length > 0 ? { offs } : {}),
+  };
+}
+
+/// The sender's offset on each day of the window, at the window's first hour,
+/// from `offsetAt(ms)` (minutes east of UTC at an instant: the page's own zone).
+export function dayOffsets(startIso, days, fromHour, offsetAt) {
+  const start = parseIsoDate(startIso);
+  if (!start) return [];
+  const out = [];
+  for (let day = 0; day < Math.min(days, MAX_DAYS); day += 1) {
+    const wall = Date.UTC(start[0], start[1] - 1, start[2] + day, fromHour);
+    let offset = offsetAt(wall);
+    offset = offsetAt(wall - offset * 60_000);
+    out.push(roundOffset(offset));
+  }
+  return out;
 }
 
 // Display --------------------------------------------------------------------

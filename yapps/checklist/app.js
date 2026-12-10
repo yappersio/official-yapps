@@ -49,9 +49,84 @@ const COPY = {
     preview: "Önizleme — listeyi paylaşmak için bu uygulamayı Yappers'ta aç.",
     you: "Sen",
   },
+  de: {
+    title: "Checkliste",
+    subtitle: "Geteilt mit allen in diesem Chat.",
+    placeholder: "Was ist zu tun?",
+    add: "Hinzufügen",
+    addLabel: "Neuer Punkt",
+    empty: "Noch nichts da. Füge den ersten Punkt hinzu.",
+    count: (count) => (count === 1 ? "1 Punkt" : `${count} Punkte`),
+    addedBy: (name) => `Hinzugefügt von ${name || "jemandem"}`,
+    checkedBy: (name) => `Abgehakt von ${name || "jemandem"}`,
+    remove: (text) => `${text} entfernen`,
+    check: (text) => `${text} als erledigt markieren`,
+    readOnly: "Dieser Chat ist hier schreibgeschützt.",
+    sendFailed: "Diese Änderung konnte nicht gesendet werden. Versuch es noch einmal.",
+    preview: "Vorschau — öffne diese App in Yappers, um die Liste zu teilen.",
+    you: "Du",
+  },
+  es: {
+    title: "Lista de tareas",
+    subtitle: "Compartida con todos en este chat.",
+    placeholder: "¿Qué hay que hacer?",
+    add: "Añadir",
+    addLabel: "Nueva tarea",
+    empty: "Todavía no hay nada. Añade la primera tarea.",
+    count: (count) => (count === 1 ? "1 tarea" : `${count} tareas`),
+    addedBy: (name) => `Añadida por ${name || "alguien"}`,
+    checkedBy: (name) => `Marcada por ${name || "alguien"}`,
+    remove: (text) => `Quitar ${text}`,
+    check: (text) => `Marcar ${text} como hecha`,
+    readOnly: "Este chat es de solo lectura aquí.",
+    sendFailed: "No se pudo enviar el cambio. Inténtalo de nuevo.",
+    preview: "Vista previa — abre esta app en Yappers para compartir la lista.",
+    you: "Tú",
+  },
+  fr: {
+    title: "Liste de tâches",
+    subtitle: "Partagée avec tout le monde dans cette discussion.",
+    placeholder: "Qu'y a-t-il à faire ?",
+    add: "Ajouter",
+    addLabel: "Nouvelle tâche",
+    empty: "Rien pour l'instant. Ajoute la première tâche.",
+    count: (count) => (count === 1 ? "1 tâche" : `${count} tâches`),
+    addedBy: (name) => `Ajoutée par ${name || "quelqu'un"}`,
+    checkedBy: (name) => `Cochée par ${name || "quelqu'un"}`,
+    remove: (text) => `Retirer ${text}`,
+    check: (text) => `Marquer ${text} comme faite`,
+    readOnly: "Cette discussion est en lecture seule ici.",
+    sendFailed: "La modification n'a pas pu être envoyée. Réessaie.",
+    preview: "Aperçu — ouvre cette appli dans Yappers pour partager la liste.",
+    you: "Toi",
+  },
+  "pt-BR": {
+    title: "Lista de tarefas",
+    subtitle: "Compartilhada com todos nesta conversa.",
+    placeholder: "O que precisa ser feito?",
+    add: "Adicionar",
+    addLabel: "Nova tarefa",
+    empty: "Ainda não há nada. Adicione a primeira tarefa.",
+    count: (count) => (count === 1 ? "1 tarefa" : `${count} tarefas`),
+    addedBy: (name) => `Adicionada por ${name || "alguém"}`,
+    checkedBy: (name) => `Marcada por ${name || "alguém"}`,
+    remove: (text) => `Remover ${text}`,
+    check: (text) => `Marcar ${text} como feita`,
+    readOnly: "Esta conversa é somente leitura aqui.",
+    sendFailed: "Não foi possível enviar a alteração. Tente de novo.",
+    preview: "Prévia — abra este app no Yappers para compartilhar a lista.",
+    you: "Você",
+  },
 };
 
-const locale = (navigator.language || "en").toLowerCase().startsWith("tr") ? "tr" : "en";
+function pickLocale(language) {
+  const tag = String(language || "en").toLowerCase();
+  if (tag.startsWith("pt")) return "pt-BR";
+  const base = tag.split("-")[0];
+  return Object.prototype.hasOwnProperty.call(COPY, base) ? base : "en";
+}
+
+const locale = pickLocale(globalThis.navigator?.language);
 const text = COPY[locale];
 const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();

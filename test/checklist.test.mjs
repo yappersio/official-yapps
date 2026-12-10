@@ -232,3 +232,25 @@ test("the app keeps an earlier update that arrives after a newer one from the sa
   assert.match(nodeText(list), /Second/);
   app.restore();
 });
+
+test("hostile item ids never touch a prototype and never throw", () => {
+  let state = initialState();
+  for (const id of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
+    for (const payload of [
+      { v: 1, kind: "add", id, text: "Planted", at: 1, op: `${id}-op` },
+      { v: 1, kind: "check", id, checked: true, at: 2, op: `${id}-check` },
+    ]) {
+      state = reduce(state, { payload, yappers: { sender: { addr: "mallory" } } });
+    }
+  }
+  assert.equal({}.add, undefined, "Object.prototype is untouched");
+  assert.equal({}.check, undefined);
+  assert.equal({}.text, undefined);
+  assert.deepEqual(
+    visibleItems(state).map((item) => item.id).sort(),
+    ["__proto__", "constructor", "hasOwnProperty", "toString"],
+  );
+  for (const junk of [null, 5, "x", { v: 1, kind: "add", id: 5 }, { v: 1, kind: "check", id: "a", checked: "yes", op: "o" }]) {
+    state = reduce(state, { payload: junk, yappers: { sender: { addr: "mallory" } } });
+  }
+});

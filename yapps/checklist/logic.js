@@ -46,8 +46,10 @@ export function displayName(name, addr) {
   return name || short;
 }
 
+// Item ids come from payloads: a map without a prototype, so an id such as
+// `__proto__` or `constructor` is an ordinary item, never Object.prototype.
 export function initialState() {
-  return { items: {} };
+  return { items: Object.create(null) };
 }
 
 export function reduce(state, update) {
@@ -66,7 +68,7 @@ export function reduce(state, update) {
   };
   if (!version.op) return state;
 
-  const item = state.items[id] ?? {
+  const item = (Object.hasOwn(state.items, id) ? state.items[id] : null) ?? {
     id,
     text: "",
     add: null,

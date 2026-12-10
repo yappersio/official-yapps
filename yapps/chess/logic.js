@@ -495,6 +495,13 @@ function compareNode(left, right) {
   return 0;
 }
 
+// An op id starts with its author's address (`newOpId`), so a member who
+// re-sends someone else's operation under its own address does not take that
+// operation's place on a device where the copy arrives first.
+function ownOp(op, addr) {
+  return op.startsWith(`${String(addr).slice(0, 16)}-`);
+}
+
 function newOpId(identity, now) {
   const random =
     globalThis.crypto?.randomUUID?.() ??
@@ -610,7 +617,7 @@ export function reduce(state, update, deployer = null) {
   }
 
   const op = opId(payload.op);
-  if (!op) return state;
+  if (!op || !ownOp(op, sender.addr)) return state;
   const provisional = sender.sequence === null;
   const existing = state.ops[op];
   if (existing) {
@@ -889,8 +896,10 @@ function playRound(state, round, players) {
       const offered = placeOf(offer);
       const accepted = placeOf(event);
       if (offered === null || accepted === null || accepted < offered) continue;
+      // A move by the accepter after the offer declined it, whether the
+      // accept names a ply before that move or after it.
       let declined = false;
-      for (let ply = offered; ply < accepted; ply += 1) {
+      for (let ply = offered; ply < chain.length; ply += 1) {
         if (moverAt(ply) === color) declined = true;
       }
       if (declined) continue;

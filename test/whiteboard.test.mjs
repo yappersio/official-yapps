@@ -375,3 +375,71 @@ test("the page keeps drawing when live drawing is refused, and speaks the six la
     other.restore();
   }
 });
+
+// Final review: forged epochs, one author's two versions of a stroke, failed sends.
+
+test("a stroke that claims a clear nobody made stays hidden, so the sender's clear still empties the board", () => {
+  const state = initialState();
+  const send = (payload, sender) => reduce(state, { payload, yappers: { sender: { addr: sender } } }, OWNER);
+  send({ v: 1, kind: "strokes", strokes: [stroke("graffiti", 5, { k: 1_000_000_000 })] }, "mallory");
+  send({ v: 1, kind: "strokes", strokes: [stroke("ink", 6)] }, "ada");
+  assert.deepEqual(visibleStrokes(state).map((s) => s.i), ["ink"]);
+  send(createClear(state), OWNER);
+  assert.deepEqual(visibleStrokes(state), [], "the clear leaves nothing on the board");
+  assert.equal(createUndo(state, "mallory"), null);
+  // An honest stroke drawn after a clear shows once that clear is here.
+  send({ v: 1, kind: "strokes", strokes: [stroke("next", 7, { k: 2 })] }, "ada");
+  assert.deepEqual(visibleStrokes(state), []);
+  send({ v: 1, kind: "clear", k: 2 }, OWNER);
+  assert.deepEqual(visibleStrokes(state).map((s) => s.i), ["next"]);
+});
+
+test("two versions of one stroke from its author settle the same in every arrival order", () => {
+  const red = { v: 1, kind: "strokes", strokes: [stroke("x", 5, { c: 1 })] };
+  const blue = { v: 1, kind: "strokes", strokes: [stroke("x", 5, { c: 4, w: 3, e: 1 })] };
+  const pictures = [[red, blue], [blue, red]].map((order) => {
+    const state = initialState();
+    for (const payload of order) reduce(state, { payload, yappers: { sender: { addr: "ada" } } });
+    return picture(state);
+  });
+  assert.equal(pictures[0], pictures[1]);
+});
+
+test("a stroke whose send failed does not stay on this page only", async () => {
+  const peer = new FakePeer("ada", "Ada", { deployer: OWNER });
+  const deliverUpdate = peer.sendUpdate.bind(peer);
+  peer.sendUpdate = () => {
+    throw new Error("webxdc sendUpdate queue is full");
+  };
+  const app = await loadApp("../yapps/whiteboard/app.js", peer);
+  drawOn(app, [[10, 10], [90, 90], [150, 40]]);
+  await later(850);
+  app.flushFrames();
+  assert.match(nodeText(app.document.getElementById("status")), /could not be sent/);
+  peer.sendUpdate = deliverUpdate;
+  // Nothing of the lost stroke is left to undo.
+  app.document.getElementById("tools").children[2].emit("click");
+  assert.equal(peer.sent.some((payload) => payload.kind === "undo"), false);
+  app.restore();
+});
+
+test("hostile strokes, undos and clears never throw or pollute a prototype", () => {
+  const state = initialState();
+  const send = (payload, sender = "mallory") => reduce(state, { payload, yappers: { sender: { addr: sender } } }, OWNER);
+  for (const payload of [
+    null, 5, [], { v: 1, kind: "strokes", strokes: "x" },
+    { v: 1, kind: "strokes", strokes: [null, 1, { i: "__proto__", p: [Number.NaN, 5, Infinity, -Infinity] }] },
+    { v: 1, kind: "strokes", strokes: [{ i: { a: 1 }, p: [1, 2, 3, 4] }, { i: "k", p: [1, 2, 3, 4], k: Number.NaN, t: "soon" }] },
+    { v: 1, kind: "undo", ids: "abc" },
+    { v: 1, kind: "undo", ids: [null, 7, "__proto__", "x".repeat(500)] },
+    { v: 1, kind: "clear", k: Number.NaN },
+  ]) {
+    send(payload);
+  }
+  send({ v: 1, kind: "clear", k: 1e30 }, "mallory");
+  assert.equal(state.epoch, 0, "only the sender clears");
+  const shown = visibleStrokes(state);
+  assert.ok(shown.every((s) => s.p.every((value) => Number.isFinite(value) && value >= 0 && value <= GRID)));
+  assert.ok(shown.every((s) => Number.isFinite(s.t) && Number.isFinite(s.k)));
+  assert.equal({}.p, undefined);
+});
