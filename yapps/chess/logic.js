@@ -16,10 +16,13 @@
 //   sequence, then the op id) is played. Delivery order, drops that are later
 //   repaired and duplicates never fork the game, and an out-of-turn, illegal
 //   or spectator move is skipped by every peer alike.
-// - Refereed. When the instance's deployer (`webxdc.yappers.deployer`)
-//   publishes a "board" update, that bot owns the game: members send
-//   requests and only the deployer's newest board (by its own sequence)
-//   counts. The same rules engine replays its move list.
+// - Refereed. When the instance's deployer (`webxdc.yappers.deployer`) is a
+//   bot account (`webxdc.yappers.deployerIsBot`, ADR 0069) and publishes a
+//   "board" update, that bot owns the game: members send requests and only the
+//   deployer's newest board (by its own sequence) counts. The same rules engine
+//   replays its move list. A person's deployment has no referee: the app passes
+//   none, so a board from the person who sent the game, or a carried board, is
+//   ignored and the game is derived from moves alone.
 
 export const VERSION = 1;
 export const MAX_ROUND = 10_000;
@@ -593,17 +596,19 @@ function refereeBoard(payload, sequence) {
   };
 }
 
-export function reduce(state, update, deployer = null) {
+/// `referee` is the deployer's address when the host marks the deployer a bot
+/// (`webxdc.yappers.deployerIsBot`), else null: only then does a board count.
+export function reduce(state, update, referee = null) {
   const payload = update?.payload ?? update;
-  if (update?.yappers?.carry === true) return loadCarry(state, payload);
+  if (update?.yappers?.carry === true) return loadCarry(state, payload, referee);
   if (!payload || typeof payload !== "object" || payload.v !== VERSION) return state;
   const sender = updateSender(update);
   if (!sender.addr) return state;
 
-  // The referee's board: only the deployer's, and only its newest by the
+  // The referee's board: only the bot deployer's, and only its newest by the
   // deployer's own sequence, so arrival order never matters.
   if (payload.kind === "board") {
-    if (!deployer || !sender.verified || sender.addr !== deployer) return state;
+    if (!referee || !sender.verified || sender.addr !== referee) return state;
     const board = refereeBoard(payload, sender.sequence ?? 0);
     const current = state.referee;
     if (
@@ -719,10 +724,12 @@ export function exportState(state) {
   };
 }
 
-// Only the first update of a carried room may set the base.
-function loadCarry(state, carried) {
+// Only the first update of a carried room may set the base. A carried board
+// counts only in a refereed room (a bot deployer).
+function loadCarry(state, carried, referee) {
   if (state.base || state.referee || !carried || carried.kind !== "carry") return state;
   if (typeof carried.referee === "string") {
+    if (!referee) return state;
     try {
       const payload = JSON.parse(carried.referee);
       if (payload && payload.kind === "board") state.referee = refereeBoard(payload, 0);

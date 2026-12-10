@@ -12,7 +12,8 @@ whatever the arrival order. A vote naming an unknown answer, or several in a one
 not counted. No host has to be online: everyone counts the same votes. Votes are public to the
 chat, as the update log is.
 
-**Deployed by a bot.** The bot sends the question, the options and the counts as its own updates;
+**Deployed by a bot** (`webxdc.yappers.deployerIsBot`, set by the host from the deployer's signed
+profile). The bot sends the question, the options and the counts as its own updates;
 a member's ballot is a private host call, `webxdc.host.call("vote", {option})`, never a public
 update. The bot publishes only counts. The sample bot `bots/examples/server-vote` posts it,
 tallies votes, closes it, and sends the result card.

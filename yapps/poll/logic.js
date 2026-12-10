@@ -9,8 +9,11 @@
 //   newest by (`at`, author sequence, author device) wins, the same on every
 //   peer whatever the arrival order. Everyone counts the same votes, so no host
 //   has to be online.
-// - "bot": a bot deployed it. Only the bot's updates carry the question, the
-//   options and the counts; a member's ballot is a private host call.
+// - "bot": a bot deployed it (the host says so, `webxdc.yappers.deployerIsBot`,
+//   ADR 0069). Only the bot's updates carry the question, the options and the
+//   counts; a member's ballot is a private host call. A person who sent the
+//   poll can never switch it to this mode: their "poll" updates count for
+//   nothing, so they cannot publish made-up counts.
 
 export const VERSION = 1;
 export const MAX_OPTIONS = 10;
@@ -96,7 +99,9 @@ function choicesOf(value) {
   return choices;
 }
 
-export function reduce(state, update, deployer) {
+/// `deployerIsBot` is the host's `webxdc.yappers.deployerIsBot`: only then do the deployer's
+/// "poll" updates (question, options, counts) count.
+export function reduce(state, update, deployer, deployerIsBot = false) {
   const payload = update?.payload ?? update;
   if (!payload || typeof payload !== "object") return state;
 
@@ -143,7 +148,12 @@ export function reduce(state, update, deployer) {
     return { ...state };
   }
 
-  if (payload.kind !== "poll" || !isDeployer(update, deployer) || state.mode === "setup") {
+  if (
+    payload.kind !== "poll" ||
+    deployerIsBot !== true ||
+    !isDeployer(update, deployer) ||
+    state.mode === "setup"
+  ) {
     return state;
   }
   const options = Array.isArray(payload.options)

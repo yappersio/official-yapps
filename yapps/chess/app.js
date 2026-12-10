@@ -3,7 +3,10 @@
 // Chess for two players; everyone else watches. Seat claims, moves, draw
 // offers, resignations and rematch votes are webxdc updates; logic.js turns
 // them into one game on every peer, or follows the deployer bot's board when a
-// referee bot brought the game.
+// referee bot brought the game. Only a deployer the host marks as a bot account
+// (`webxdc.yappers.deployerIsBot`, ADR 0069) is a referee: a person who sent the
+// game plays it from moves like everyone else, and their board updates count for
+// nothing.
 
 import {
   colorOf,
@@ -345,8 +348,12 @@ const locale = pickLocale(globalThis.navigator?.language);
 const text = COPY[locale];
 const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();
-const deployer =
-  typeof host.yappers?.deployer === "string" && host.yappers.deployer ? host.yappers.deployer : null;
+const referee =
+  host.yappers?.deployerIsBot === true &&
+  typeof host.yappers.deployer === "string" &&
+  host.yappers.deployer
+    ? host.yappers.deployer
+    : null;
 
 document.documentElement.lang = locale;
 document.title = text.title;
@@ -714,7 +721,7 @@ function send(operation) {
   // Peer-to-peer operations apply at once; the host's echo later brings the
   // verified sequence. A referee request waits for the bot's board.
   if (operation.op) {
-    state = reduce(state, { payload: operation, yappers: { sender: { addr: identity.addr } } }, deployer);
+    state = reduce(state, { payload: operation, yappers: { sender: { addr: identity.addr } } }, referee);
   }
   return true;
 }
@@ -772,7 +779,7 @@ function scheduleRender() {
 }
 
 host.setUpdateListener((update) => {
-  state = reduce(state, update, deployer);
+  state = reduce(state, update, referee);
   scheduleRender();
 });
 

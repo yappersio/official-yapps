@@ -714,7 +714,7 @@ test("app: resign needs a second tap; a draw offer shows to the opponent", async
 });
 
 test("app: refereed game sends requests and waits for the bot's board", async () => {
-  const { app, peer } = await openApp(EMRE, { peer: { deployer: BOT } });
+  const { app, peer } = await openApp(EMRE, { peer: { deployer: BOT, deployerIsBot: true } });
   const doc = app.document;
   peer.receive(
     { v: 1, type: "board", kind: "board", round: 0, seats: { w: "ada", b: null }, moves: [] },
@@ -739,6 +739,62 @@ test("app: refereed game sends requests and waits for the bot's board", async ()
   assert.deepEqual(peer.sent.at(-1), { v: 1, type: "move", kind: "move", uci: "c7c5", round: 0, ply: 1 });
   app.flushFrames();
   assert.deepEqual(nodeText(doc.getElementById("history")), "1. e4");
+  app.restore();
+});
+
+test("a carried board counts only in a refereed room", () => {
+  const board = { v: 1, kind: "board", round: 0, seats: { w: "ada", b: "emre" }, moves: ["e2e4"], result: { kind: "resign", winner: "w" } };
+  const carry = { payload: { v: 1, kind: "carry", referee: JSON.stringify(board) }, yappers: { sender: { addr: "ada" }, sequence: 1, carry: true } };
+  assert.equal(derive(reduce(initialState(), structuredClone(carry), BOT)).mode, "referee");
+  const person = derive(reduce(initialState(), structuredClone(carry), null));
+  assert.equal(person.mode, "p2p");
+  assert.equal(person.result, null);
+});
+
+test("app: a person who sent the game cannot declare a result with a forged board", async () => {
+  // Ada sent the game: the host names her the deployer, but not a bot.
+  const network = new Network();
+  const options = { deployer: ADA.addr, deployerName: ADA.name, deployerIsBot: false };
+  const { app, peer } = await openApp(EMRE, { network, peer: options });
+  const ada = network.peer(ADA.addr, ADA.name, { ...options, isHost: true });
+  const doc = app.document;
+  let adaState = initialState();
+  const adaSync = () => {
+    for (const entry of network.log.slice(ada.seenCount ?? 0)) {
+      adaState = reduce(adaState, makeUpdate(entry.payload, entry.from, entry.sequence));
+    }
+    ada.seenCount = network.log.length;
+  };
+  ada.sendUpdate(createSit(derive(adaState), adaState, "w", ADA, 1));
+  network.deliver(peer);
+  app.flushFrames();
+  doc.getElementById("sit-b").emit("click");
+  adaSync();
+  ada.sendUpdate(createMove(derive(adaState), "e2e4", ADA, 3));
+  network.deliver(peer);
+  app.flushFrames();
+  assert.match(nodeText(doc.getElementById("status")), /Your move \(Black\)/);
+  // Ada's modified client publishes a board that says she won by checkmate.
+  ada.sendUpdate({
+    v: 1,
+    type: "board",
+    kind: "board",
+    round: 0,
+    seats: { w: "ada", b: "emre" },
+    moves: ["f2f3", "e7e5", "g2g4", "d8h4"],
+    result: { kind: "checkmate", winner: "w" },
+  });
+  network.deliver(peer);
+  app.flushFrames();
+  assert.match(nodeText(doc.getElementById("status")), /Your move \(Black\)/);
+  assert.equal(nodeText(doc.getElementById("history")), "1. e4");
+  assert.equal(doc.getElementById("rematch").hidden, true);
+  // The game goes on from moves alone.
+  square(app, "e7").emit("click");
+  square(app, "e5").emit("click");
+  assert.equal(peer.sent.at(-1).kind, "move");
+  app.flushFrames();
+  assert.equal(nodeText(doc.getElementById("history")), "1. e4 e5");
   app.restore();
 });
 
