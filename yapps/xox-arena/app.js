@@ -161,6 +161,9 @@ const locale = pickLocale(globalThis.navigator?.language);
 const text = COPY[locale];
 document.documentElement.lang = locale;
 
+/// How long a join waits for a seat before the button comes back.
+const JOIN_RETRY_MS = 6000;
+
 const live = Boolean(window.webxdc);
 const host = window.webxdc ?? previewHost();
 const deployer = stringOrEmpty(host.yappers?.deployer);
@@ -291,6 +294,14 @@ function sendJoin() {
   if (request(createJoin(), `${identity.name || "Player"} · ${text.title}`)) {
     state = markJoined(state);
     render();
+    // A join the referee did not grant (both seats are held by players who are still here) leaves
+    // the button back, so asking again later, once a seat has gone idle, is possible.
+    const retry = setTimeout(() => {
+      if (selfSeat(state, identity.addr)) return;
+      state = { ...state, localJoin: false };
+      scheduleRender();
+    }, JOIN_RETRY_MS);
+    retry?.unref?.();
   }
 }
 
@@ -322,7 +333,7 @@ host.setUpdateListener((update) => {
   }
   state = reduce(state, update, deployer);
   if (hosting && isRequest(payload)) {
-    referee = refereeApply(referee, payload, sender);
+    referee = refereeApply(referee, payload, sender, Date.now());
   }
   noteReplay(update);
   if (hosting) publish();
