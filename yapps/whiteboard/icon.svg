@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The whiteboard Yapp icon. -->
+  <defs>
+    <linearGradient id="g-whiteboard" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#da3e9c"/>
+      <stop offset="1" stop-color="#b8235f"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-whiteboard)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="44" y="52" width="168" height="124" rx="14"/>
+    <path d="M72 140 C92 96 110 96 120 124 C130 152 150 150 170 100" stroke-width="12" stroke-opacity="0.55"/>
+    <path d="M96 176 L80 210 M160 176 L176 210"/>
+  </g>
+</svg>

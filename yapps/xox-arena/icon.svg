@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The xox-arena Yapp icon. -->
+  <defs>
+    <linearGradient id="g-xox-arena" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#da6d3e"/>
+      <stop offset="1" stop-color="#b86e23"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-xox-arena)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ffffff" stroke="none" d="M128 44 L200 70 V126 C200 170 170 198 128 214 C86 198 56 170 56 126 V70 Z"/>
+    <path d="M84 108 L116 140 M116 108 L84 140" stroke="#744516" stroke-width="14"/>
+    <circle cx="157" cy="124" r="17" stroke="#744516" stroke-width="14"/>
+  </g>
+</svg>

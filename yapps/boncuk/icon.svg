@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The boncuk Yapp icon. -->
+  <defs>
+    <linearGradient id="g-boncuk" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3ebbda"/>
+      <stop offset="1" stop-color="#237db8"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-boncuk)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="128" cy="128" r="76" fill="#ffffff" stroke="none"/>
+    <circle cx="128" cy="128" r="48" fill="#7fd6f2" stroke="none"/>
+    <circle cx="128" cy="128" r="24" fill="#164e74" stroke="none"/>
+    <circle cx="139" cy="117" r="7" fill="#ffffff" stroke="none"/>
+  </g>
+</svg>

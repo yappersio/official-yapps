@@ -18,7 +18,8 @@ yapps/<id>/                 one official Yapp
   app.js                    UI and host wiring
   logic.js                  the pure update engine, tested from test/
   index.html, style.css     the app shell, light and dark
-  icon.png                  256x256 app icon
+  icon.svg                  the icon's source (not packed)
+  icon.png                  256x256 app icon, rendered from icon.svg
   manifest.toml             webxdc manifest plus the [yappers] table
   CHANGELOG.md              English per version; other languages optional
   LICENSE                   MIT
@@ -36,7 +37,7 @@ dist/                       build output, ignored by git
 npm test                              # every app test and every tool test
 npm run preview                       # http://127.0.0.1:4173/checklist/
 npm run pack -- yapps/checklist       # dist/checklist.xdc
-node tools/make-icons.mjs             # redraw every icon
+node tools/render-icons.mjs --playwright <path/to/playwright-core>   # icon.svg -> icon.png
 ```
 
 `preview` serves `yapps/` over a local static server because ES modules do not load from `file://`.

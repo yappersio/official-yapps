@@ -28,18 +28,20 @@ Yapp someone shares in a chat. A new Yapp is accepted only when every rule below
 
 1. Create `yapps/<id>/` with a lowercase id (`[a-z0-9]` at both ends, then `[a-z0-9._-]`), and keep
    the id stable forever: it is the catalog identity and the update lineage.
-2. Include `index.html`, `app.js`, `logic.js`, `style.css`, `icon.png` (256x256), `manifest.toml`,
+2. Include `index.html`, `app.js`, `logic.js`, `style.css`, `icon.svg` and the
+   `icon.png` (256x256) rendered from it, `manifest.toml`,
    `CHANGELOG.md` and the MIT `LICENSE`. Put an MIT header in every source file.
 3. Add the standard manifest keys (`name`, `description`, `version`, `source_code_url`) and the
    `[yappers]` table used by this repository: `min_api`, `version`, `update_url`, `auto_update`,
    `description`, `author`, `homepage`, `categories`, plus an optional
-   `[yappers.l10n.tr]` with a Turkish `name` and `description`. Categories are one or more of
+   `[yappers.l10n.<language>]` tables with a `name` and `description` for `tr`, `de`, `es`, `fr`
+   and `pt-BR`. Categories are one or more of
    `games`, `productivity`, `social`, `tools` and `fun`.
 4. Start `CHANGELOG.md` at the manifest version with an `### en` section. Add other languages only
    when their text is actually written; `### tr` is welcome but optional.
 5. Keep the app dependency-free unless a dependency is truly necessary; the build is a plain
    deterministic ZIP, with no bundler or install step.
-6. Run `npm test`, `node tools/make-icons.mjs` if the icon changed, and `npm run preview` to check
-   both themes and both languages.
+6. Run `npm test`, `node tools/render-icons.mjs --playwright <path/to/playwright-core>` if the
+   icon changed, and `npm run preview` to check both themes and the six languages.
 7. Open a pull request. A maintainer reviews the privacy rules, the Turkish copy and the tests
    before the Yapp is released and added to the signed catalog.

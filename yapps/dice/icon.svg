@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The dice Yapp icon. -->
+  <defs>
+    <linearGradient id="g-dice" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a3eda"/>
+      <stop offset="1" stop-color="#8923b8"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-dice)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="124" y="44" width="92" height="92" rx="20" transform="rotate(14 170 90)" fill="#ffffff" fill-opacity="0.45" stroke="none"/>
+    <rect x="44" y="92" width="120" height="120" rx="26" fill="#ffffff" stroke="none"/>
+    <g fill="#561674" stroke="none">
+      <circle cx="76" cy="124" r="11"/><circle cx="132" cy="124" r="11"/>
+      <circle cx="104" cy="152" r="11"/>
+      <circle cx="76" cy="180" r="11"/><circle cx="132" cy="180" r="11"/>
+    </g>
+  </g>
+</svg>

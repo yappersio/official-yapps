@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The chess Yapp icon. -->
+  <defs>
+    <linearGradient id="g-chess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d07a39"/>
+      <stop offset="1" stop-color="#a57727"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-chess)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path fill="#ffffff" stroke="none" d="M76 56 h22 v18 h18 v-18 h24 v18 h18 v-18 h22 v46 l-20 16 v58 l14 14 v14 H82 v-14 l14 -14 v-58 l-20 -16 z"/>
+    <path d="M100 132 H156" stroke="#634717" stroke-width="8" stroke-opacity="0.35"/>
+  </g>
+</svg>

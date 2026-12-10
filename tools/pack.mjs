@@ -14,7 +14,8 @@ import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SKIP_DIRECTORIES = new Set(["node_modules", ".git", "dist"]);
-const SKIP_FILES = new Set([".DS_Store", "Thumbs.db"]);
+// `icon.svg` is the source `tools/render-icons.mjs` draws `icon.png` from; only the PNG ships.
+const SKIP_FILES = new Set([".DS_Store", "Thumbs.db", "icon.svg"]);
 
 function crc32(bytes) {
   let crc = 0xffffffff;

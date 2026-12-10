@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The checklist Yapp icon. -->
+  <defs>
+    <linearGradient id="g-checklist" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3eda70"/>
+      <stop offset="1" stop-color="#23b870"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-checklist)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="52" y="56" width="40" height="40" rx="10" fill="#ffffff" stroke="none"/>
+    <path d="M62 76 l8 8 l14 -16" stroke="#167446" stroke-width="10"/>
+    <path d="M112 76 H204"/>
+    <rect x="52" y="108" width="40" height="40" rx="10" fill="#ffffff" stroke="none"/>
+    <path d="M62 128 l8 8 l14 -16" stroke="#167446" stroke-width="10"/>
+    <path d="M112 128 H184"/>
+    <rect x="56" y="164" width="32" height="32" rx="8" stroke-width="10" stroke-opacity="0.55"/>
+    <path d="M112 180 H196" stroke-opacity="0.55"/>
+  </g>
+</svg>

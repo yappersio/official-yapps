@@ -60,6 +60,10 @@ for (const app of apps) {
       assert.ok(names.includes(required), `${app} must pack ${required}`);
     }
     assert.equal(names.some((name) => name.endsWith(".test.mjs")), false);
+    assert.equal(names.includes("icon.svg"), false, "the icon source stays out of the bundle");
+    assert.ok(existsSync(join(directory, "icon.svg")), `${app} keeps its icon source`);
+    const icon = files.find((file) => file.name === "icon.png").data;
+    assert.deepEqual([icon.readUInt32BE(16), icon.readUInt32BE(20)], [256, 256], "a 256x256 icon");
 
     const first = buildXdc(directory);
     const second = buildXdc(directory);

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- MIT License. Copyright (c) 2026 Yappers contributors. The guess Yapp icon. -->
+  <defs>
+    <linearGradient id="g-guess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#88bc2f"/>
+      <stop offset="1" stop-color="#528f24"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#g-guess)"/>
+  <rect x="0.5" y="0.5" width="255" height="255" rx="55.5" fill="none" stroke="#000000" stroke-opacity="0.12"/>
+  <g fill="none" stroke="#ffffff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M60 52 H196 a20 20 0 0 1 20 20 V140 a20 20 0 0 1 -20 20 H120 L84 192 V160 H60 a20 20 0 0 1 -20 -20 V72 a20 20 0 0 1 20 -20 Z"/>
+    <path d="M110 88 C110 66 146 66 146 88 C146 104 128 104 128 120"/>
+    <circle cx="128" cy="142" r="9" fill="#ffffff" stroke="none"/>
+  </g>
+</svg>
