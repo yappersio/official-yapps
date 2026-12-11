@@ -26,6 +26,8 @@ import {
   updateSender,
   visibleStrokes,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -422,21 +424,27 @@ canvas.addEventListener("pointercancel", finish);
 
 // Updates and realtime ----------------------------------------------------
 
-host.setUpdateListener((update) => {
-  const before = state.epoch;
-  state = reduce(state, update, clearer);
-  if (state.epoch > before) {
-    clearedNotice = true;
-    for (const [id, stroke] of local) if (stroke.k < state.epoch) local.delete(id);
-  }
-  const payload = update?.payload ?? update;
-  if (payload?.kind === "strokes" && Array.isArray(payload.strokes)) {
-    const ids = payload.strokes.map((stroke) => stroke?.i).filter((id) => typeof id === "string");
-    settleLive(previews, ids);
-    if (updateSender(update) === self) for (const id of ids) local.delete(id);
-  }
-  scheduleRedraw();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state, self));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    const before = state.epoch;
+    state = reduce(state, update, clearer);
+    if (state.epoch > before) {
+      clearedNotice = true;
+      for (const [id, stroke] of local) if (stroke.k < state.epoch) local.delete(id);
+    }
+    const payload = update?.payload ?? update;
+    if (payload?.kind === "strokes" && Array.isArray(payload.strokes)) {
+      const ids = payload.strokes.map((stroke) => stroke?.i).filter((id) => typeof id === "string");
+      settleLive(previews, ids);
+      if (updateSender(update) === self) for (const id of ids) local.delete(id);
+    }
+    scheduleRedraw();
+  }),
+);
+checkpoints.watch();
 
 if (typeof host.joinRealtimeChannel === "function") {
   try {

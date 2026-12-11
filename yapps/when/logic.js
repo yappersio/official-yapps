@@ -14,6 +14,7 @@
 // daylight saving change keeps its wall-clock hours; until then every viewer
 // plans in their own offset, and the marks stay right either way.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 const MAX_DAYS_FOR_RANGES = 31;
 export const UNIT_MS = 30 * 60_000;
@@ -385,4 +386,18 @@ export function clock(ms, offset) {
   const date = new Date(ms + offset * 60_000);
   const pad = (value) => String(value).padStart(2, "0");
   return `${pad(date.getUTCHours())}:${pad(date.getUTCMinutes())}`;
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: its setup and range (the deployer's, once each) and
+/// each device's newest mark, which replaced its earlier ones.
+export function checkpointEntries(own) {
+  const once = own
+    .filter(({ update }) => update.payload?.yappersSetup !== undefined || update.payload?.kind === "range")
+    .map((item) => item.entry);
+  const marks = newestPerKey(own, ({ payload }) =>
+    payload?.v === VERSION && payload.kind === "mark" ? "mark" : null,
+  );
+  return [...once, ...marks];
 }

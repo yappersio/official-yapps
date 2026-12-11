@@ -11,6 +11,7 @@
 // member's balance from the highest revision that names it, so arrival order
 // never matters.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const CLAIM_COOLDOWN_MS = 15_000;
 /// The most changed balances one ledger revision carries: 150 keyed addresses
@@ -285,4 +286,32 @@ export function keeperRevisions(keeper, now) {
   keeper.dirty.clear();
   keeper.at = now;
   return revisions;
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries. The keeper page: every ledger revision that is still
+/// the newest for some member, and its newest one (totals, cooldowns, `upto`). A member: its
+/// claims since the newest ledger (`ledgerAt`, its time), which the keeper may not have counted
+/// yet; an older claim is in that ledger already.
+export function checkpointEntries(own, { keeper = null, ledgerAt = 0 }) {
+  const ledgers = own.filter(({ update }) => update.payload?.v === VERSION && update.payload.kind === "ledger");
+  let kept = [];
+  if (keeper) {
+    const needed = new Set(Object.values(keeper.revs));
+    needed.add(keeper.rev);
+    kept = ledgers.filter(({ update }) => needed.has(revOf(update.payload))).map((item) => item.entry);
+  }
+  const claims = own
+    .filter(({ update }) => {
+      const payload = update.payload;
+      return (
+        payload?.v === VERSION &&
+        (payload.type ?? payload.kind) === "claim" &&
+        typeof payload.at === "number" &&
+        payload.at > ledgerAt
+      );
+    })
+    .map((item) => item.entry);
+  return [...kept, ...claims];
 }

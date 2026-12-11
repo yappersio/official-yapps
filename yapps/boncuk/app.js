@@ -22,6 +22,8 @@ import {
   withBalance,
   withBalanceError,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -170,6 +172,8 @@ const hosting = live && canWrite && host.yappers?.isHost === true;
 
 let state = initialState();
 let keeper = keeperInitial();
+// The newest deployer ledger's time: a member's checkpoint keeps only its claims after it.
+let ledgerAt = 0;
 let replayed = false;
 let pendingSince = null;
 let botMode = false;
@@ -310,25 +314,32 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
-  const payload = update?.payload ?? update;
-  const sender = updateSender(update);
-  if (deployer && sender === deployer && payload?.kind === "ledger") {
-    pendingSince = null;
-    // A whole ledger (no `rev`) comes from a bot's own bookkeeping.
-    botMode = !isRevision(payload);
-    // Its own revisions are the keeper's memory; the echo of one it just
-    // published changes nothing.
-    if (hosting) keeper = keeperAbsorb(keeper, payload);
-  }
-  state = reduce(state, update, deployer);
-  if (hosting) {
-    keeper = keeperClaim(keeper, payload, sender, serialOf(update), Date.now(), stringOrEmpty(payload?.name));
-    noteReplay(update);
-    publish();
-  }
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, { keeper: hosting ? keeper : null, ledgerAt }));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    const payload = update?.payload ?? update;
+    const sender = updateSender(update);
+    if (deployer && sender === deployer && payload?.kind === "ledger") {
+      pendingSince = null;
+      if (typeof payload.at === "number" && Number.isFinite(payload.at)) ledgerAt = Math.max(ledgerAt, payload.at);
+      // A whole ledger (no `rev`) comes from a bot's own bookkeeping.
+      botMode = !isRevision(payload);
+      // Its own revisions are the keeper's memory; the echo of one it just
+      // published changes nothing.
+      if (hosting) keeper = keeperAbsorb(keeper, payload);
+    }
+    state = reduce(state, update, deployer);
+    if (hosting) {
+      keeper = keeperClaim(keeper, payload, sender, serialOf(update), Date.now(), stringOrEmpty(payload?.name));
+      noteReplay(update);
+      publish();
+    }
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 // The host answers `setUpdateListener` at once and delivers the stored log
 // after it, each update naming the newest stored serial. The keeper publishes

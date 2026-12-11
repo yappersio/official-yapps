@@ -19,6 +19,7 @@
 // Live strokes (a pen still moving) travel on the realtime channel only. They
 // are previews: nothing there is stored, and the finished stroke replaces them.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const GRID = 1000;
 export const MAX_POINTS = 240;
@@ -324,4 +325,26 @@ export function expireLive(live, now) {
 export function settleLive(live, ids) {
   for (const id of ids) live.delete(id);
   return live;
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What `self`'s checkpoint carries: its newest clear (the deployer's), every stroke of its that
+/// is still on the board, made up into fresh batches (a stroke is keyed by its author and id, so
+/// a copy of one is the same stroke), and every stroke of its it undid, as made-up undos, so a
+/// stroke a sibling device drew stays undone.
+export function checkpointEntries(own, state, self) {
+  const clear = newestPerKey(own, ({ payload }) => (payload?.v === VERSION && payload.kind === "clear" ? "clear" : null));
+  const mine = [...state.strokes.values()]
+    .filter((stroke) => stroke.author === self)
+    .sort(compareStrokes)
+    .map(({ author: _author, ...stroke }) => stroke);
+  const strokes = packBatches(mine).map((p) => ({ p }));
+  const prefix = `${self}|`;
+  const undone = [...state.undone].filter((key) => key.startsWith(prefix)).map((key) => key.slice(prefix.length));
+  const undos = [];
+  for (let start = 0; start < undone.length; start += MAX_UNDO_IDS) {
+    undos.push({ p: { v: VERSION, kind: "undo", ids: undone.slice(start, start + MAX_UNDO_IDS) } });
+  }
+  return [...clear, ...strokes, ...undos];
 }

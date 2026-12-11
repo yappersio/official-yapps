@@ -668,7 +668,9 @@ export function reduce(state, update, referee = null) {
     node.prev = opId(payload.prev);
     node.offer = opId(payload.offer);
     if (!node.offer) return state;
-  } else if (payload.kind !== "rematch") {
+  } else if (payload.kind === "rematch") {
+    node.end = opId(payload.end);
+  } else {
     return state;
   }
   store(state, node);
@@ -847,7 +849,7 @@ const roundCache = new WeakMap();
 
 function emptyRound(round, seats) {
   const game = newGame();
-  return { round, seats, game, chain: [], head: null, result: null, offers: { w: null, b: null }, votes: [] };
+  return { round, seats, game, chain: [], head: null, end: null, result: null, offers: { w: null, b: null }, votes: [] };
 }
 
 function playRound(state, round, players) {
@@ -950,6 +952,14 @@ function playRound(state, round, players) {
     game,
     chain: played,
     head: played.length > 0 ? played[played.length - 1].op : null,
+    // The operation that ended the round: the resign or accept, else the last move.
+    end: result
+      ? terminal && result === terminal.result
+        ? terminal.node.op
+        : played.length > 0
+          ? played[played.length - 1].op
+          : null
+      : null,
     result,
     offers,
     votes: [...voters].sort(),
@@ -981,6 +991,7 @@ function view(mode, round, seats, game, result, extra) {
     offers: extra.offers,
     votes: extra.votes,
     head: extra.head,
+    end: extra.end ?? null,
     started: extra.started,
   };
 }
@@ -1006,6 +1017,14 @@ function deriveReferee(board) {
   });
 }
 
+/// Whether the round's rematch votes all name the operation that ended it and this device holds
+/// none of those: their authors released that round's moves (a checkpoint), so the result is not
+/// derivable here any more and the two players' votes are its record.
+function endedElsewhere(state, round, voters) {
+  const votes = Object.values(state.rounds[round]?.votes ?? {}).filter((vote) => voters.includes(vote.by));
+  return votes.length >= 2 && votes.every((vote) => vote.end && !state.ops[vote.end]);
+}
+
 export function derive(state) {
   if (state.referee) return deriveReferee(state.referee);
   const players = playersOf(state);
@@ -1013,7 +1032,12 @@ export function derive(state) {
   let played;
   for (;;) {
     played = playRound(state, round, players);
-    if (!played.result || round >= MAX_ROUND || played.votes.length < 2) break;
+    // Both players' rematch votes move the game on once the round has a result. A checkpoint
+    // (`checkpoint.js`) releases the moves of rounds that are over and keeps only the votes, so
+    // when every vote names the operation that ended the round (`end`) and this device does not
+    // hold one of them, the votes stand for the result.
+    if (round >= MAX_ROUND || played.votes.length < 2) break;
+    if (!played.result && !endedElsewhere(state, round, played.votes)) break;
     round += 1;
   }
   return view("p2p", round, played.seats, played.game, played.result, {
@@ -1021,6 +1045,7 @@ export function derive(state) {
     offers: played.offers,
     votes: played.votes,
     head: played.head,
+    end: played.end,
     started: Boolean(players.root) || Boolean(state.base) || round > 0,
   });
 }
@@ -1099,5 +1124,25 @@ export function createDrawAccept(game, identity, now = Date.now()) {
 export function createRematch(game, identity, now = Date.now()) {
   if (!game.result || !seatOf(game, identity.addr) || hasVoted(game, identity.addr)) return null;
   if (game.mode === "referee") return { v: VERSION, type: "rematch", kind: "rematch", round: game.round };
-  return stamp("rematch", identity, now, { round: game.round });
+  return stamp("rematch", identity, now, { round: game.round, ...(game.end ? { end: game.end } : {}) });
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: what the current game still derives from. Its seat
+/// claims, its opening move of the first round (the frozen players), its rematch votes (both
+/// players' votes move the game a round on, `derive`) and everything it did in the current
+/// round; in a referee game its join and its requests of the board's round. A move of an
+/// earlier round changes nothing any more.
+export function checkpointEntries(own, state) {
+  const round = derive(state).round;
+  return own
+    .filter(({ update }) => {
+      const payload = update.payload;
+      if (payload?.v !== VERSION) return false;
+      if (payload.kind === "sit" || payload.kind === "rematch" || payload.kind === "join") return true;
+      if (payload.round === round) return true;
+      return payload.kind === "move" && payload.round === 0 && (payload.prev ?? null) === null;
+    })
+    .map((item) => item.entry);
 }

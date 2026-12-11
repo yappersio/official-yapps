@@ -5,6 +5,8 @@
 // `logic.js`; this file is the page, the media element and the host wiring.
 
 import { shortHash, WatchSync } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -360,7 +362,11 @@ video.addEventListener("ended", () => {
   if (canWrite && sync.control?.dev === sync.device) sync.pause();
 });
 
-host.setUpdateListener((update) => sync.update(update));
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own));
+host.setUpdateListener(checkpoints.listen((update) => sync.update(update)));
+checkpoints.watch();
 if (live && typeof host.joinRealtimeChannel === "function") {
   try {
     sync.attach(host.joinRealtimeChannel());

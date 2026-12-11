@@ -13,6 +13,8 @@ import {
   reduce,
   visibleItems,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -255,10 +257,16 @@ function scheduleRender() {
 // The sequence is the author's, not this receiver's arrival order, so an
 // update with a lower sequence can still be new. The reducer applies every
 // operation idempotently; duplicate delivery changes nothing.
-host.setUpdateListener((update) => {
-  state = reduce(state, update);
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update);
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 render();
 

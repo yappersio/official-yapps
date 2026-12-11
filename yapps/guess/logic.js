@@ -25,6 +25,7 @@
 // commitment binds it) and cannot claim a word outside the list. What cannot be
 // prevented: a drawer who tells a friend the word outside the chat.
 
+import { newestPerKey } from "./checkpoint.js";
 import { LANGUAGES, WORDS } from "./words.js";
 
 export const VERSION = 1;
@@ -647,4 +648,29 @@ export function snapshotFrames(canvas) {
 /// The strokes to paint, in the order they were started.
 export function strokesOf(canvas) {
   return [...canvas.strokes.values()];
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: its setup and the host's newest published state (the
+/// base a reopened host page continues from), its newest join, and what it sent in the current
+/// round. A guess, commit or reveal of an earlier round is in that state already.
+export function checkpointEntries(own, state) {
+  const setup = own.filter(({ update }) => update.payload?.yappersSetup !== undefined).map((item) => item.entry);
+  const newest = newestPerKey(own, ({ payload }) =>
+    payload?.v === VERSION && (payload.kind === "state" || payload.kind === "join") ? payload.kind : null,
+  );
+  const round = state.game?.round ?? null;
+  const current = own
+    .filter(({ update }) => {
+      const payload = update.payload;
+      return (
+        payload?.v === VERSION &&
+        (payload.kind === "guess" || payload.kind === "commit" || payload.kind === "reveal") &&
+        round !== null &&
+        payload.round === round
+      );
+    })
+    .map((item) => item.entry);
+  return [...setup, ...newest, ...current];
 }

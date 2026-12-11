@@ -38,6 +38,8 @@ import {
   updateSender,
   winners,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -730,28 +732,34 @@ function syncRound() {
   }
 }
 
-host.setUpdateListener((update) => {
-  state = reduce(state, update, deployer);
-  syncRound();
-  onGuess(update);
-  if (hosting) {
-    hostFold(keeper, update, Date.now(), self);
-    const info = update?.info;
-    if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
-      if (info.serial >= info.max_serial) markCaughtUp();
-      else if (caughtUp) {
-        // The stored log is still coming in, though the wait for it ran out:
-        // publish and resume again once it is in.
-        caughtUp = false;
-        keeper.resumed = false;
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update, deployer);
+    syncRound();
+    onGuess(update);
+    if (hosting) {
+      hostFold(keeper, update, Date.now(), self);
+      const info = update?.info;
+      if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
+        if (info.serial >= info.max_serial) markCaughtUp();
+        else if (caughtUp) {
+          // The stored log is still coming in, though the wait for it ran out:
+          // publish and resume again once it is in.
+          caughtUp = false;
+          keeper.resumed = false;
+        }
       }
+      publish();
     }
-    publish();
-  }
-  maybeCommit();
-  maybeReveal("time");
-  scheduleRender();
-});
+    maybeCommit();
+    maybeReveal("time");
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 let pendingFrame = null;
 function scheduleRender() {

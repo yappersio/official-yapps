@@ -11,6 +11,7 @@
 // replays the log) marks that request answered. Requests that came in while it
 // was away are answered once, when it is back and has caught up.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const MAX_DICE = 20;
 export const MAX_SIDES = 1000;
@@ -187,6 +188,17 @@ export function hostFold(host, update, selfAddr) {
     return host;
   }
   if (payload.v !== VERSION) return host;
+  if (payload.kind === "answered") {
+    // The host's own checkpoint: requests it answered whose results it released.
+    if (sender === selfAddr && Array.isArray(payload.keys)) {
+      for (const key of payload.keys.slice(0, 100)) {
+        if (typeof key !== "string" || !key || key.length > 256) continue;
+        if (host.answered.size < MAX_ANSWERED) host.answered.add(key);
+        host.pending = host.pending.filter((item) => item.key !== key);
+      }
+    }
+    return host;
+  }
   if (payload.kind === "result") {
     // A result the host itself published answers its request, now and on replay.
     if (sender === selfAddr) {
@@ -298,4 +310,31 @@ export function describe(result, labels) {
   if (result.op === "coin") return result.side === "heads" ? labels.heads : labels.tails;
   if (result.op === "pick") return result.none ? labels.nobody : result.winner;
   return result.teams.map((team, index) => `${labels.team(index + 1)}: ${team.join(", ")}`).join(" | ");
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries. Everyone: the setup it sent, each device's newest
+/// hi, and its requests no result answers yet. The host also keeps the results a member still
+/// sees (the newest MAX_RESULTS) and, as one made-up `answered` operation, every request it
+/// answered, so a request whose result the checkpoint released is never rolled again.
+export function checkpointEntries(own, { seen, answered = null }) {
+  const setup = own.filter(({ update }) => update.payload?.yappersSetup !== undefined).map((item) => item.entry);
+  const his = newestPerKey(own, ({ payload }) => (payload?.v === VERSION && payload.kind === "hi" ? "hi" : null));
+  const self = own.length > 0 ? updateSender(own[0].update) : "";
+  const open = own
+    .filter(({ update }) => update.payload?.v === VERSION && update.payload.kind === "req")
+    .filter(({ update }) => !seen.has(`${self}|${stringOrEmpty(update.payload.rid).slice(0, 24)}`))
+    .map((item) => item.entry);
+  if (!answered) return [...setup, ...his, ...open];
+  const results = own
+    .filter(({ update }) => update.payload?.v === VERSION && update.payload.kind === "result")
+    .slice(-MAX_RESULTS)
+    .map((item) => item.entry);
+  const keys = [...answered].slice(-MAX_ANSWERED);
+  const marks = [];
+  for (let start = 0; start < keys.length; start += 100) {
+    marks.push({ p: { v: VERSION, kind: "answered", keys: keys.slice(start, start + 100) } });
+  }
+  return [...setup, ...his, ...open, ...results, ...marks];
 }

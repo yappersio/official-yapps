@@ -21,6 +21,8 @@ import {
   reduce,
   withCells,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -300,16 +302,22 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
-  state = reduce(state, update, deployer);
-  const payload = update?.payload ?? update;
-  if (draft !== null && payload?.kind === "mark" && sendTimer === null) {
-    // Our own newest mark came back: the folded state is the truth again.
-    const sender = update?.yappers?.sender?.addr;
-    if (sender === self) draft = null;
-  }
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update, deployer);
+    const payload = update?.payload ?? update;
+    if (draft !== null && payload?.kind === "mark" && sendTimer === null) {
+      // Our own newest mark came back: the folded state is the truth again.
+      const sender = update?.yappers?.sender?.addr;
+      if (sender === self) draft = null;
+    }
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 if (live && canWrite && deployer && deployer === self && host.yappers?.isHost === true) {
   // The sending device's page fixes the planner's time zone (and a blank start

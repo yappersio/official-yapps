@@ -15,6 +15,7 @@
 // The clock and the player are passed in, so the tests drive the engine with
 // a fake clock, fake players and a fake network.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const BEAT_MS = 1_000;
 export const PING_MS = 5_000;
@@ -346,4 +347,14 @@ export class WatchSync {
     if (this.control.playing && this.player.paused) this.player.play();
     if (!this.control.playing && !this.player.paused) this.player.pause();
   }
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: each device's newest durable state, the only one a
+/// late joiner starts from.
+export function checkpointEntries(own) {
+  return newestPerKey(own, ({ payload }) =>
+    payload?.v === VERSION && typeof payload.playing === "boolean" ? "control" : null,
+  );
 }

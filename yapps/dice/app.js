@@ -17,6 +17,8 @@ import {
   reduce,
   updateSender,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -410,25 +412,31 @@ function publish() {
   }
 }
 
-host.setUpdateListener((update) => {
-  const sender = updateSender(update);
-  state = reduce(state, update, deployer);
-  const payload = update?.payload ?? update;
-  if (payload?.kind === "result" && sender === deployer && payload.to === self) {
-    awaiting.delete(String(payload.rid));
-  }
-  if (hosting) {
-    hostFold(keeper, update, self);
-    const info = update?.info;
-    if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
-      // A stored update older than the newest one: the log is still coming in,
-      // even if the wait for it already ran out.
-      caughtUp = info.serial >= info.max_serial;
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, { seen: state.seen, answered: hosting ? keeper.answered : null }));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    const sender = updateSender(update);
+    state = reduce(state, update, deployer);
+    const payload = update?.payload ?? update;
+    if (payload?.kind === "result" && sender === deployer && payload.to === self) {
+      awaiting.delete(String(payload.rid));
     }
-    publish();
-  }
-  scheduleRender();
-});
+    if (hosting) {
+      hostFold(keeper, update, self);
+      const info = update?.info;
+      if (info && typeof info.serial === "number" && typeof info.max_serial === "number") {
+        // A stored update older than the newest one: the log is still coming in,
+        // even if the wait for it already ran out.
+        caughtUp = info.serial >= info.max_serial;
+      }
+      publish();
+    }
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 if (hosting) {
   // On a fresh instance there is no log to replay; the first answer waits

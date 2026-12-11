@@ -16,6 +16,8 @@ import {
   voterCount,
   withChoice,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -253,10 +255,16 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
-  state = reduce(state, update, deployer, deployerIsBot);
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update, deployer, deployerIsBot);
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 render();
 

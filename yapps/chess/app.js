@@ -26,6 +26,8 @@ import {
   seatOf,
   squareName,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const PIECES = {
   en: { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" },
@@ -778,10 +780,16 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
-  state = reduce(state, update, referee);
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update, referee);
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 // A room compacts from what `exportState` hands the host; the first update of
 // a carried room restores the game (`reduce` reads `update.yappers.carry`).

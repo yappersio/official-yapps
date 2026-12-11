@@ -21,6 +21,8 @@ import {
   selfSeat,
   updateSender,
 } from "./logic.js";
+import { checkpointEntries, refereeResume } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -324,22 +326,32 @@ function scheduleRender() {
   });
 }
 
-host.setUpdateListener((update) => {
-  const payload = update?.payload ?? update;
-  const sender = updateSender(update);
-  if (deployer && sender === deployer && payload?.kind === "board") {
-    pendingSince = null;
-    if (hosting) published = JSON.stringify(boardPayload(reduce(initialState(), update, deployer)));
-  }
-  state = reduce(state, update, deployer);
-  if (hosting && isRequest(payload)) {
-    referee = refereeApply(referee, payload, sender, Date.now());
-  }
-  noteReplay(update);
-  if (hosting) publish();
-  if (replayed) autoJoin();
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    const payload = update?.payload ?? update;
+    const sender = updateSender(update);
+    if (deployer && sender === deployer && payload?.kind === "board") {
+      pendingSince = null;
+      if (hosting) {
+        published = JSON.stringify(boardPayload(reduce(initialState(), update, deployer)));
+        // Its own board: the requests a checkpoint released are in it.
+        referee = refereeResume(referee, payload);
+      }
+    }
+    state = reduce(state, update, deployer);
+    if (hosting && isRequest(payload)) {
+      referee = refereeApply(referee, payload, sender, Date.now());
+    }
+    noteReplay(update);
+    if (hosting) publish();
+    if (replayed) autoJoin();
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 // The host answers `setUpdateListener` at once and delivers the stored log
 // after it, each update naming the newest stored serial. The referee publishes,

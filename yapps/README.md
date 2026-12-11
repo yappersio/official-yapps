@@ -174,6 +174,32 @@ npm run pack -- yapps/checklist
 
 Regenerate every icon with `node tools/make-icons.mjs`.
 
+## Checkpoints
+
+A Yappers host keeps 32 MiB of live updates per device and Yapp. Every Yapp ships `checkpoint.js`
+(one identical copy each; `test/checkpoint.test.mjs` keeps them equal): when the host reports the
+share `nearly_full` (`webxdc.yappers.storage`, `onStorageChange`) and the page has replayed the whole
+log, it sends `webxdc.yappers.sendCheckpoint` and the host releases every earlier update of that
+device. The checkpoint carries this account's own operations that the current state still needs
+(each Yapp's `checkpointEntries` in `logic.js`), with the author sequence and device each first
+had; a large one goes in parts. A receiver replays them through the normal reducer as updates of
+the checkpoint's verified sender, so a checkpoint merges and never replaces, and nobody can restate
+another member's operations. A host or page without `sendCheckpoint` never sends one.
+
+| Yapp | Its checkpoint carries |
+|---|---|
+| checklist | each item's newest own add, check and remove |
+| poll | the setup and each device's newest vote |
+| when | the setup and range, each device's newest mark |
+| watch-together | each device's newest durable state |
+| dice | setup, newest hi, unanswered requests; the host also its last 60 results and every answered request (`answered`), so nothing is rolled twice |
+| tictactoe | joins, the first round's opening move, every rematch vote, the current round |
+| chess | seat claims, the first round's opening move, every rematch vote (each names the operation that ended its round, `end`), the current round |
+| xox-arena | the newest join, the current round's requests; the referee page its newest board, which it resumes from |
+| guess | setup, the host's newest state, the newest join, the current round's requests |
+| whiteboard | the newest clear, every own stroke still on the board (redrawn in fresh batches) and every own undo |
+| boncuk | the keeper's ledger revisions still newest for someone; a member's claims after the newest ledger |
+
 ## Tests
 
 ```sh

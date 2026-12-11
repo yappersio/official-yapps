@@ -472,3 +472,22 @@ export function createRematch(derived, state, identity, now = Date.now()) {
     op: newOpId(identity, now),
   };
 }
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: what the current game still derives from. Its joins
+/// (the roster), its opening move of the first round (the frozen two players), its rematch votes
+/// (each one moves the game a round on) and everything it played in the current round. A move of
+/// an earlier round changes nothing any more.
+export function checkpointEntries(own, state) {
+  const round = derive(state).round;
+  return own
+    .filter(({ update }) => {
+      const payload = update.payload;
+      if (payload?.v !== VERSION) return false;
+      if (payload.kind === "join" || payload.kind === "rematch") return true;
+      if (payload.kind !== "move") return false;
+      return payload.round === round || (payload.round === 0 && (payload.prev ?? null) === null);
+    })
+    .map((item) => item.entry);
+}

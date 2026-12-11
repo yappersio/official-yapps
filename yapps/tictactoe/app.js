@@ -15,6 +15,8 @@ import {
   initialState,
   reduce,
 } from "./logic.js";
+import { checkpointEntries } from "./logic.js";
+import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
@@ -302,10 +304,16 @@ function scheduleRender() {
 // The sequence is the author's, not this receiver's arrival order, so an
 // update with a lower sequence can still be new. The reducer applies every
 // operation idempotently; a replayed operation changes nothing.
-host.setUpdateListener((update) => {
-  state = reduce(state, update);
-  scheduleRender();
-});
+// Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
+// it carries, and a share that is nearly full sends one.
+const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state));
+host.setUpdateListener(
+  checkpoints.listen((update) => {
+    state = reduce(state, update);
+    scheduleRender();
+  }),
+);
+checkpoints.watch();
 
 // A room compacts from what `exportState` hands the host; the first update of
 // a carried room then restores the board (`reduce` reads `update.yappers.carry`).

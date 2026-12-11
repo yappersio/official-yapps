@@ -4,6 +4,7 @@
 // as requests; only the deployer bot's "board" update changes the game, so a
 // client cannot forge a win. The deployer may also play as the opponent.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 
 const LINES = [
@@ -254,4 +255,45 @@ export function boardPayload(referee) {
 export function isRequest(payload) {
   const kind = payload?.type ?? payload?.kind;
   return payload?.v === VERSION && (kind === "join" || kind === "move" || kind === "again");
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: its newest join, its requests of the board's round
+/// and, from the arena's own referee page, its newest board, which that referee resumes from
+/// (`refereeResume`). A request of an earlier round is in that board already.
+export function checkpointEntries(own, state) {
+  const kindOf = (payload) => payload?.type ?? payload?.kind;
+  const newest = newestPerKey(own, ({ payload }) => {
+    if (payload?.v !== VERSION) return null;
+    const kind = kindOf(payload);
+    return kind === "join" || kind === "board" ? kind : null;
+  });
+  const current = own
+    .filter(({ update }) => {
+      const payload = update.payload;
+      const kind = kindOf(payload);
+      return payload?.v === VERSION && (kind === "move" || kind === "again") && payload.round === state.round;
+    })
+    .map((item) => item.entry);
+  return [...newest, ...current];
+}
+
+/// The referee page reads back one of its own boards: when it is ahead of what the requests
+/// replayed so far gave (a checkpoint released those requests), the referee continues from it.
+export function refereeResume(referee, payload) {
+  if (!payload || payload.v !== VERSION || (payload.type ?? payload.kind) !== "board") return referee;
+  const board = normaliseBoard(payload.board);
+  const round = Number.isSafeInteger(payload.round) && payload.round >= 0 ? payload.round : 0;
+  if (!board) return referee;
+  const filled = (cells) => cells.filter(Boolean).length;
+  if (round < referee.round || (round === referee.round && filled(board) <= filled(referee.board))) return referee;
+  return {
+    ...referee,
+    board,
+    seats: { x: seat(payload.seats?.x), o: seat(payload.seats?.o) },
+    turn: payload.turn === "o" ? "o" : "x",
+    result: payload.result === "x" || payload.result === "o" || payload.result === "draw" ? payload.result : winnerOf(board),
+    round,
+  };
 }

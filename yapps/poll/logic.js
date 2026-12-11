@@ -15,6 +15,7 @@
 //   poll can never switch it to this mode: their "poll" updates count for
 //   nothing, so they cannot publish made-up counts.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const MAX_OPTIONS = 10;
 export const MIN_OPTIONS = 2;
@@ -258,4 +259,16 @@ export function withChoice(state, optionId) {
 export function remainingMs(state, now = Date.now()) {
   if (state.closed || state.endsAt === null) return 0;
   return Math.max(0, state.endsAt - now);
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: its setup (the poll itself, when it sent it) and each
+/// device's newest vote, the only one that counts.
+export function checkpointEntries(own) {
+  const setup = own.filter(({ update }) => update.payload?.yappersSetup !== undefined).map((item) => item.entry);
+  const votes = newestPerKey(own, ({ payload }) =>
+    payload?.v === VERSION && payload.kind === "vote" ? "vote" : null,
+  );
+  return [...setup, ...votes];
 }

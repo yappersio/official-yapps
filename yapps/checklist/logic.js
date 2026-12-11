@@ -5,6 +5,7 @@
 // list. The DOM lives in app.js; this file is also what the Node convergence
 // test drives.
 
+import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 
 function numberOrZero(value) {
@@ -176,4 +177,18 @@ export function createRemove(itemId, identity, now = Date.now()) {
     at: now,
     op: newOpId(identity, now),
   };
+}
+
+// Checkpoints (`checkpoint.js`) --------------------------------------------------------
+
+/// What this account's checkpoint carries: its newest add, check and remove of each item. An
+/// older one of the same item and kind lost to it everywhere, so nothing needs it.
+export function checkpointEntries(own) {
+  return newestPerKey(own, ({ payload }) =>
+    payload?.v === VERSION &&
+    typeof payload.id === "string" &&
+    (payload.kind === "add" || payload.kind === "check" || payload.kind === "remove")
+      ? `${payload.id}\u0000${payload.kind}`
+      : null,
+  );
 }
