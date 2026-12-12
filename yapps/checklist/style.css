@@ -13,7 +13,7 @@
   --accent-text: var(--yp-on-accent, #ffffff);
   --danger: var(--yp-danger, #a3332b);
   --focus: var(--yp-focus, #1565c0);
-  --preview-bg: #e3efe8;
+  --preview-bg: var(--surface);
   --radius: var(--yp-radius-panel, 12px);
 }
 
@@ -28,7 +28,7 @@
     --accent-text: var(--yp-on-accent, #07110d);
     --danger: var(--yp-danger, #ff8a80);
     --focus: var(--yp-focus, #82b1ff);
-    --preview-bg: #1d3a2e;
+    --preview-bg: var(--surface);
   }
 }
 
@@ -48,7 +48,7 @@ body {
   font-family: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 16px;
   line-height: 1.45;
-  padding: 16px;
+  padding: clamp(12px, 3vw, 24px);
 }
 
 .app {
@@ -117,7 +117,12 @@ body {
 }
 
 .status {
-  font-size: 0.9rem;
+  font-weight: 600;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  padding: 0.7rem 0.85rem;
+  background: var(--surface);
+  color: var(--text);
   margin: 0.25rem 0 0.75rem;
   min-height: 1.3em;
 }
@@ -142,7 +147,8 @@ body {
 }
 
 .check {
-  align-items: start;
+  min-height: 40px;
+  align-items: center;
   cursor: pointer;
   display: flex;
   gap: 0.6rem;
@@ -154,7 +160,7 @@ body {
   accent-color: var(--accent);
   flex: none;
   height: 1.25rem;
-  margin-top: 0.15rem;
+  margin: 0;
   width: 1.25rem;
 }
 
@@ -184,8 +190,8 @@ body {
   grid-column: 2;
   grid-row: 1 / span 2;
   line-height: 1;
-  min-height: 2rem;
-  min-width: 2rem;
+  min-height: 40px;
+  min-width: 40px;
 }
 
 .remove:hover,
@@ -193,10 +199,6 @@ body {
   border-color: var(--line);
 }
 
-.empty {
-  margin: 1rem 0;
-  text-align: center;
-}
 
 .sr-only {
   border: 0;
@@ -220,3 +222,11 @@ body {
     transition: none !important;
   }
 }
+
+.app { overflow-wrap: anywhere; }
+.status { white-space: pre-line; line-height: 1.5; font-size: 0.95rem; font-weight: 400; }
+.status::first-line { font-weight: 650; }
+button { min-width: 40px; min-height: 40px; font-weight: 600; }
+button:enabled:hover { border-color: var(--accent); }
+input::placeholder { color: var(--muted); opacity: 1; }
+[hidden] { display: none !important; }

@@ -2,6 +2,12 @@
 
 # Checklist changelog
 
+## Unreleased
+
+### en
+
+Show completed and remaining work, preserve keyboard focus and restore the checkbox when a change fails.
+
 ## 1.0.0
 
 ### en

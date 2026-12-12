@@ -18,6 +18,9 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    hint: "Add an item or tick one off.",
+    uncheck: (item) => `Reopen ${item}`,
+    progress: (n, total) => `${n} of ${total} complete`,
     title: "Checklist",
     subtitle: "Shared with everyone in this chat.",
     placeholder: "What needs doing?",
@@ -35,6 +38,9 @@ const COPY = {
     you: "You",
   },
   tr: {
+    hint: "Madde ekle veya tamamlananı işaretle.",
+    uncheck: (item) => `${item} maddesini yeniden aç`,
+    progress: (n, total) => `${total} maddenin ${n} tanesi tamamlandı`,
     title: "Yapılacaklar",
     subtitle: "Bu sohbetteki herkesle paylaşılır.",
     placeholder: "Ne yapılmalı?",
@@ -52,6 +58,9 @@ const COPY = {
     you: "Sen",
   },
   de: {
+    hint: "Eintrag hinzufügen oder abhaken.",
+    uncheck: (item) => `${item} wieder öffnen`,
+    progress: (n, total) => `${n} von ${total} erledigt`,
     title: "Checkliste",
     subtitle: "Geteilt mit allen in diesem Chat.",
     placeholder: "Was ist zu tun?",
@@ -69,6 +78,9 @@ const COPY = {
     you: "Du",
   },
   es: {
+    hint: "Añade una tarea o márcala como hecha.",
+    uncheck: (item) => `Reabrir ${item}`,
+    progress: (n, total) => `${n} de ${total} completadas`,
     title: "Lista de tareas",
     subtitle: "Compartida con todos en este chat.",
     placeholder: "¿Qué hay que hacer?",
@@ -86,6 +98,9 @@ const COPY = {
     you: "Tú",
   },
   fr: {
+    hint: "Ajoute une tâche ou coche une case.",
+    uncheck: (item) => `Rouvrir ${item}`,
+    progress: (n, total) => `${n} sur ${total} terminées`,
     title: "Liste de tâches",
     subtitle: "Partagée avec tout le monde dans cette discussion.",
     placeholder: "Qu'y a-t-il à faire ?",
@@ -103,6 +118,9 @@ const COPY = {
     you: "Toi",
   },
   "pt-BR": {
+    hint: "Adicione um item ou marque um como concluído.",
+    uncheck: (item) => `Reabrir ${item}`,
+    progress: (n, total) => `${n} de ${total} concluídos`,
     title: "Lista de tarefas",
     subtitle: "Compartilhada com todos nesta conversa.",
     placeholder: "O que precisa ser feito?",
@@ -154,7 +172,7 @@ const addButton = document.getElementById("add-button");
 const addLabel = document.getElementById("add-label");
 const status = document.getElementById("status");
 const list = document.getElementById("list");
-const empty = document.getElementById("empty");
+form.hidden = !canWrite;
 
 title.textContent = text.title;
 subtitle.textContent = text.subtitle;
@@ -176,6 +194,10 @@ function element(tag, className, content) {
 
 function render() {
   const items = visibleItems(state);
+  const focused = document.activeElement;
+  const id = focused?.getAttribute?.("data-item");
+  const index = [...list.children].findIndex((row) => row.contains?.(focused));
+  const action = focused?.className === "remove" ? ".remove" : "input";
   list.replaceChildren(
     ...items.map((item) => {
       const row = element("li", "item");
@@ -184,8 +206,11 @@ function render() {
       checkbox.type = "checkbox";
       checkbox.checked = item.checked;
       checkbox.disabled = !canWrite;
-      checkbox.setAttribute("aria-label", text.check(item.text));
-      checkbox.addEventListener("change", () => send(createCheck(item.id, checkbox.checked, identity)));
+      checkbox.setAttribute("aria-label", (item.checked ? text.uncheck : text.check)(item.text));
+      checkbox.setAttribute("data-item", item.id);
+      checkbox.addEventListener("change", () => {
+        if (!send(createCheck(item.id, checkbox.checked, identity))) checkbox.checked = item.checked;
+      });
       const name = element("span", "text", item.text);
       if (item.checked) name.classList.add("done");
       label.append(checkbox, name);
@@ -193,16 +218,18 @@ function render() {
       const meta = element(
         "span",
         "meta",
-        text.addedBy(displayName(item.addedBy, item.addedByAddr)),
+        text.addedBy(live ? displayName(item.addedBy, item.addedByAddr) : item.addedBy),
       );
       if (item.checked) {
         meta.append(
           " · ",
-          element("span", "", text.checkedBy(displayName(item.checkedBy, item.checkedByAddr))),
+          element("span", "", text.checkedBy(live ? displayName(item.checkedBy, item.checkedByAddr) : item.checkedBy)),
         );
       }
 
       const remove = element("button", "remove", "×");
+      remove.setAttribute("data-item", item.id);
+      remove.hidden = !canWrite;
       remove.type = "button";
       remove.disabled = !canWrite;
       remove.setAttribute("aria-label", text.remove(item.text));
@@ -212,9 +239,16 @@ function render() {
       return row;
     }),
   );
-  empty.hidden = items.length > 0;
-  empty.textContent = text.empty;
-  if (canWrite) status.textContent = text.count(items.length);
+  if (index >= 0) {
+    const current = items.findIndex((item) => item.id === id);
+    const row = list.children[current >= 0 ? current : Math.min(index, items.length - 1)];
+    (row?.querySelector(action) ?? input).focus();
+  }
+  const complete = items.filter((item) => item.checked).length;
+  const progress = items.length ? text.progress(complete, items.length) : text.count(0);
+  const message = canWrite ? (items.length ? `${progress}\n${text.hint}` : text.empty)
+    : `${text.readOnly} ${progress}`;
+  if (status.textContent !== message) status.textContent = message;
 }
 
 function send(operation) {
