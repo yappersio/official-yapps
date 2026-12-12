@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Show the host, pending requests and newest result near the controls. Give dice faces a fixed high-contrast surface and label the inputs.
+
 ## 1.0.0
 
 ### en

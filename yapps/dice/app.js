@@ -22,6 +22,10 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    results: "Results",
+    empty: "No results yet.",
+    sides: "Sides",
+    hostLabel: "Host",
     title: "Dice & picker",
     diceTitle: "Dice",
     coinTitle: "Coin",
@@ -54,6 +58,10 @@ const COPY = {
     bad: "Type dice like 3d6 or d20.",
   },
   tr: {
+    results: "Sonuçlar",
+    empty: "Henüz sonuç yok.",
+    sides: "Yüz sayısı",
+    hostLabel: "Ev sahibi",
     title: "Zar ve seçici",
     diceTitle: "Zar",
     coinTitle: "Yazı tura",
@@ -86,6 +94,10 @@ const COPY = {
     bad: "Zarı 3d6 ya da d20 gibi yaz.",
   },
   de: {
+    results: "Ergebnisse",
+    empty: "Noch keine Ergebnisse.",
+    sides: "Seiten",
+    hostLabel: "Gastgeber",
     title: "Würfel & Auswahl",
     diceTitle: "Würfel",
     coinTitle: "Münze",
@@ -118,6 +130,10 @@ const COPY = {
     bad: "Gib Würfel wie 3d6 oder d20 ein.",
   },
   es: {
+    results: "Resultados",
+    empty: "Aún no hay resultados.",
+    sides: "Caras",
+    hostLabel: "Anfitrión",
     title: "Dados y sorteo",
     diceTitle: "Dados",
     coinTitle: "Moneda",
@@ -150,6 +166,10 @@ const COPY = {
     bad: "Escribe los dados como 3d6 o d20.",
   },
   fr: {
+    results: "Résultats",
+    empty: "Aucun résultat pour le moment.",
+    sides: "Faces",
+    hostLabel: "Hôte",
     title: "Dés et tirage",
     diceTitle: "Dés",
     coinTitle: "Pièce",
@@ -182,6 +202,10 @@ const COPY = {
     bad: "Écris les dés comme 3d6 ou d20.",
   },
   "pt-BR": {
+    results: "Resultados",
+    empty: "Nenhum resultado ainda.",
+    sides: "Faces",
+    hostLabel: "Anfitrião",
     title: "Dados e sorteio",
     diceTitle: "Dados",
     coinTitle: "Moeda",
@@ -262,6 +286,7 @@ let counter = 0;
 /// Requests this device sent that have no result yet: rid -> when it was sent.
 const awaiting = new Map();
 let awayTimer = null;
+let notice = "";
 if (!live) seedPreview();
 
 const el = (id) => document.getElementById(id);
@@ -287,6 +312,15 @@ el("pick-option").textContent = text.pickOption;
 el("pick-member").textContent = text.pickMember;
 el("teams-options").textContent = text.teamsOptions;
 el("teams-member").textContent = text.teamsMember;
+el("results").textContent = text.results;
+el("empty").textContent = text.empty;
+for (const [node, label] of [
+  [diceCount, text.diceTitle], [diceSides, text.sides], [diceCustom, text.custom],
+  [teamCount, text.teamsTitle], [pickOptions, text.optionsPlaceholder],
+]) {
+  node.setAttribute("aria-label", label);
+  node.disabled = !canWrite;
+}
 diceCustom.placeholder = text.custom;
 pickOptions.placeholder = text.optionsPlaceholder;
 
@@ -306,13 +340,15 @@ for (const id of buttons) el(id).disabled = !canWrite;
 
 function ask(op, args) {
   if (!canWrite) return;
+  notice = "";
   counter += 1;
   const rid = `${nonce}${counter.toString(36)}`;
   const request = createRequest(op, args, rid, selfName);
   try {
     host.sendUpdate(request, "");
   } catch (_) {
-    status.textContent = text.sendFailed;
+    notice = text.sendFailed;
+    scheduleRender();
     return;
   }
   awaiting.set(rid, Date.now());
@@ -337,7 +373,8 @@ el("roll").addEventListener("click", () => {
   if (typed) {
     args = parseDice(typed);
     if (!args) {
-      status.textContent = text.bad;
+      notice = text.bad;
+      render();
       return;
     }
   }
@@ -369,10 +406,17 @@ function render() {
   const stale = [...awaiting.values()].some((since) => now - since >= AWAY_AFTER_MS);
   away.hidden = !(stale && !hosting);
   away.textContent = away.hidden ? "" : text.away(deployerName);
-  if (!canWrite) status.textContent = text.readOnly;
-  else if (hosting) status.textContent = text.hosting;
-  else if (awaiting.size > 0) status.textContent = text.waiting;
-  else status.textContent = text.ready;
+  el("title").textContent = state.title || text.title;
+  el("empty").hidden = state.results.length !== 0;
+  pickOptions.placeholder = state.options.join(", ") || text.optionsPlaceholder;
+  const latest = state.results.at(-1);
+  const message = [
+    notice,
+    !canWrite ? text.readOnly : awaiting.size ? `${text.waiting} (${awaiting.size})` : !hosting && text.ready,
+    latest && `${text.asked(latest.to === self ? text.you : latest.name || "?")} · ${describe(latest, labels())}`,
+    hosting ? text.hosting : `${text.hostLabel} · ${deployerName}`,
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
   log.replaceChildren(
     ...state.results
       .slice()
@@ -387,6 +431,17 @@ function render() {
         what.className = "what";
         what.textContent = describe(result, labels());
         row.append(who, what);
+        if (result.op === "dice") {
+          const faces = document.createElement("div");
+          faces.className = "faces";
+          faces.setAttribute("aria-hidden", "true");
+          for (const value of result.values) {
+            const face = document.createElement("span");
+            face.textContent = String(value);
+            faces.append(face);
+          }
+          row.append(faces);
+        }
         return row;
       }),
   );
@@ -407,7 +462,8 @@ function publish() {
     try {
       host.sendUpdate(result, `${result.name || "?"}: ${describe(result, labels())}`);
     } catch (_) {
-      status.textContent = text.sendFailed;
+      notice = text.sendFailed;
+      scheduleRender();
     }
   }
 }
@@ -444,6 +500,7 @@ if (hosting) {
   later(() => {
     caughtUp = true;
     publish();
+    scheduleRender();
   }, 1500);
 }
 // The host counts the members who said hi (for a random member or teams). A
