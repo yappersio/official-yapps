@@ -15,12 +15,13 @@
       </header>
       <p id="preview" class="preview" hidden></p>
       <p id="status" class="status" role="status" aria-live="polite"></p>
-      <p id="zone" class="zone"></p>
+      <p id="zone" aria-live="polite" class="zone"></p>
       <h2 id="best-title" hidden></h2>
       <ol id="best" class="best"></ol>
       <div class="row">
         <button id="clear" class="btn danger" type="button"></button>
       </div>
+      <p id="legend" class="zone"></p>
       <div class="scroller"><div id="grid" class="grid" role="group"></div></div>
     </main>
     <script type="module" src="app.js"></script>

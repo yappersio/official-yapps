@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Improve availability contrast, explain personal marks and show save progress. Add arrow navigation and sticky time labels.
+
 ## 1.0.0
 
 ### en

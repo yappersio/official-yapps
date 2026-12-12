@@ -26,6 +26,9 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    legend: "Numbers show how many are free. Outlined times are yours.",
+    saved: "Marks saved.",
+    saving: "Saving marks…",
     title: "Meet time planner",
     away: (name) => `Waiting for ${name} to set up the planner.`,
     someone: "the sender",
@@ -42,6 +45,9 @@ const COPY = {
     sendFailed: "Your marks could not be sent. Try again.",
   },
   tr: {
+    legend: "Sayılar müsait kişi sayısını, çerçeveler senin saatlerini gösterir.",
+    saved: "İşaretler kaydedildi.",
+    saving: "İşaretler kaydediliyor…",
     title: "Buluşma planlayıcı",
     away: (name) => `${name} planlayıcıyı kurana kadar bekleniyor.`,
     someone: "gönderen",
@@ -58,6 +64,9 @@ const COPY = {
     sendFailed: "İşaretlerin gönderilemedi. Tekrar dene.",
   },
   de: {
+    legend: "Zahlen zeigen, wie viele Zeit haben. Deine Zeiten sind umrandet.",
+    saved: "Zeiten gespeichert.",
+    saving: "Zeiten werden gespeichert…",
     title: "Terminfinder",
     away: (name) => `Warte darauf, dass ${name} den Planer einrichtet.`,
     someone: "der Absender",
@@ -74,6 +83,9 @@ const COPY = {
     sendFailed: "Deine Markierungen konnten nicht gesendet werden. Versuch es noch einmal.",
   },
   es: {
+    legend: "Los números indican cuántas personas están libres. Tus horarios tienen un borde.",
+    saved: "Horarios guardados.",
+    saving: "Guardando horarios…",
     title: "Planificador de horarios",
     away: (name) => `Esperando a que ${name} configure el planificador.`,
     someone: "quien lo envió",
@@ -90,6 +102,9 @@ const COPY = {
     sendFailed: "No se pudieron enviar tus marcas. Inténtalo de nuevo.",
   },
   fr: {
+    legend: "Les chiffres indiquent le nombre de personnes libres. Tes créneaux sont encadrés.",
+    saved: "Créneaux enregistrés.",
+    saving: "Enregistrement des créneaux…",
     title: "Planificateur de rendez-vous",
     away: (name) => `En attente que ${name} configure le planificateur.`,
     someone: "l'expéditeur",
@@ -106,6 +121,9 @@ const COPY = {
     sendFailed: "Tes marques n'ont pas pu être envoyées. Réessaie.",
   },
   "pt-BR": {
+    legend: "Os números indicam quantas pessoas estão livres. Seus horários têm contorno.",
+    saved: "Horários salvos.",
+    saving: "Salvando horários…",
     title: "Planejador de horários",
     away: (name) => `Esperando ${name} configurar o planejador.`,
     someone: "quem enviou",
@@ -157,6 +175,8 @@ let state = initialState();
 /// This device's marks before its own update comes back.
 let draft = null;
 let sendTimer = null;
+let sentAt = null;
+let notice = "";
 if (!live) seedPreview();
 
 const el = (id) => document.getElementById(id);
@@ -202,13 +222,24 @@ function ranges() {
 
 function setMine(next) {
   draft = next;
+  notice = text.saving;
   if (sendTimer !== null) return render();
   sendTimer = later(() => {
     sendTimer = null;
     try {
-      host.sendUpdate(createMark(draft ?? [], selfName), "");
+      const payload = createMark(draft ?? [], selfName);
+      sentAt = payload.at;
+      host.sendUpdate(payload, "");
+      if (!live) {
+        state = reduce(state, { payload, yappers: { sender: { addr: self }, sequence: sentAt } }, deployer);
+        draft = null;
+        notice = text.saved;
+        render();
+      }
     } catch (_) {
-      el("status").textContent = text.sendFailed;
+      draft = null;
+      notice = text.sendFailed;
+      render();
     }
   }, 600);
   return render();
@@ -221,7 +252,7 @@ function render() {
   const bestTitle = el("best-title");
   const toolbar = el("clear");
   if (!state.planner) {
-    status.textContent = text.away(deployerName);
+    status.textContent = [text.away(deployerName), !canWrite && text.readOnly].filter(Boolean).join("\n");
     grid.replaceChildren();
     best.replaceChildren();
     bestTitle.hidden = true;
@@ -233,8 +264,13 @@ function render() {
   const layout = buildGrid(state, { today, viewerOffset: viewerOffsetAt(Date.now()) });
   const heatmap = heat(state, layout);
   const mine = ranges();
-  status.textContent = canWrite ? `${state.planner.title} - ${text.ready}` : `${state.planner.title} - ${text.readOnly}`;
-  el("zone").textContent = text.zone(zoneName(), layout.provisional ? "" : formatOffset(layout.offset));
+  const message = [state.planner.title, canWrite ? text.ready : text.readOnly, notice].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
+  el("legend").textContent = text.legend;
+  grid.setAttribute("aria-label", state.planner.title || text.title);
+  toolbar.disabled = !canWrite || !mine.length;
+  const zone = text.zone(zoneName(), layout.provisional ? "" : formatOffset(layout.offset));
+  if (el("zone").textContent !== zone) el("zone").textContent = zone;
 
   const windows = bestWindows(layout, heatmap, 3);
   bestTitle.hidden = false;
@@ -251,12 +287,13 @@ function render() {
   );
 
   const columns = layout.days.length;
-  grid.style = `grid-template-columns: auto repeat(${columns}, minmax(46px, 1fr))`;
+  grid.style = `grid-template-columns: auto repeat(${columns}, minmax(92px, 1fr))`;
   const children = [textItem("div", "", "corner")];
   for (const day of layout.days) {
     const header = textItem("button", formatDay(day.iso), "daycol");
     header.type = "button";
     header.disabled = !canWrite;
+    header.setAttribute("aria-pressed", String(day.cells.every((cell) => isMine(mine, cell))));
     header.setAttribute("aria-label", `${text.day}: ${formatDay(day.iso)}`);
     header.addEventListener("click", () => {
       const all = day.cells.every((cell) => isMine(ranges(), cell));
@@ -283,7 +320,20 @@ function render() {
       children.push(button);
     });
   }
+  const focus = [...grid.children].indexOf(document.activeElement);
+  const stride = columns + 1;
+  children.forEach((node, index) => {
+    if (index % stride === 0) return;
+    node.addEventListener("keydown", (event) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -stride, ArrowDown: stride }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const target = index + step;
+      if (target % stride !== 0) children[target]?.focus();
+    });
+  });
   grid.replaceChildren(...children);
+  if (focus >= 0) children[focus]?.focus({ preventScroll: true });
 }
 
 function textItem(tag, content, className) {
@@ -312,7 +362,10 @@ host.setUpdateListener(
     if (draft !== null && payload?.kind === "mark" && sendTimer === null) {
       // Our own newest mark came back: the folded state is the truth again.
       const sender = update?.yappers?.sender?.addr;
-      if (sender === self) draft = null;
+      if (sender === self && sentAt === payload.at) {
+        draft = null;
+        notice = text.saved;
+      }
     }
     scheduleRender();
   }),
