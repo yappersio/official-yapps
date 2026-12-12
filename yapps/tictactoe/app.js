@@ -20,6 +20,11 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    syncing: "Joining…",
+    noPresence: "Live presence is off. Moves still work.",
+    unavailable: "Check your connection and reopen the chat.",
+    full: "The live session is full.",
+    busy: "A call is in progress.",
     title: "Tic-tac-toe",
     subtitle: "Two players, one board. Everyone else watches.",
     you: "You",
@@ -42,6 +47,11 @@ const COPY = {
     opponentHere: "Your opponent has the game open.",
   },
   tr: {
+    syncing: "Katılınıyor…",
+    noPresence: "Canlı durum kapalı. Hamleler iletilir.",
+    unavailable: "Bağlantını kontrol edip sohbeti yeniden aç.",
+    full: "Canlı oturum dolu.",
+    busy: "Bir görüşme sürüyor.",
     title: "XOX",
     subtitle: "İki oyuncu, tek tahta. Herkes izler.",
     you: "Sen",
@@ -64,6 +74,11 @@ const COPY = {
     opponentHere: "Rakibin oyunu açmış.",
   },
   de: {
+    syncing: "Beitritt läuft…",
+    noPresence: "Live-Status aus. Züge funktionieren weiterhin.",
+    unavailable: "Prüfe die Verbindung und öffne den Chat erneut.",
+    full: "Die Live-Sitzung ist voll.",
+    busy: "Ein Anruf läuft.",
     title: "Tic-Tac-Toe",
     subtitle: "Zwei Spieler, ein Brett. Alle anderen schauen zu.",
     you: "Du",
@@ -86,6 +101,11 @@ const COPY = {
     opponentHere: "Dein Gegner hat das Spiel geöffnet.",
   },
   es: {
+    syncing: "Entrando…",
+    noPresence: "Presencia en vivo desactivada. Puedes seguir jugando.",
+    unavailable: "Revisa tu conexión y vuelve a abrir el chat.",
+    full: "La sesión en vivo está llena.",
+    busy: "Hay una llamada en curso.",
     title: "Tres en raya",
     subtitle: "Dos jugadores, un tablero. Los demás miran.",
     you: "Tú",
@@ -108,6 +128,11 @@ const COPY = {
     opponentHere: "Tu rival tiene la partida abierta.",
   },
   fr: {
+    syncing: "Connexion…",
+    noPresence: "Présence en direct désactivée. Les coups restent possibles.",
+    unavailable: "Vérifie ta connexion et rouvre la discussion.",
+    full: "La session en direct est complète.",
+    busy: "Un appel est en cours.",
     title: "Morpion",
     subtitle: "Deux joueurs, une grille. Les autres regardent.",
     you: "Toi",
@@ -130,6 +155,11 @@ const COPY = {
     opponentHere: "Ton adversaire a la partie ouverte.",
   },
   "pt-BR": {
+    syncing: "Entrando…",
+    noPresence: "Presença ao vivo desativada. As jogadas continuam.",
+    unavailable: "Verifique sua conexão e reabra a conversa.",
+    full: "A sessão ao vivo está lotada.",
+    busy: "Há uma chamada em andamento.",
     title: "Jogo da velha",
     subtitle: "Dois jogadores, um tabuleiro. Os outros assistem.",
     you: "Você",
@@ -191,6 +221,7 @@ subtitle.textContent = text.subtitle;
 preview.textContent = text.preview;
 preview.hidden = live;
 rematch.textContent = text.rematch;
+boardNode.setAttribute("aria-label", text.title);
 
 function element(tag, className, content) {
   const node = document.createElement(tag);
@@ -205,39 +236,41 @@ function joinIfNeeded() {
   if (!joined) send(createJoin(identity));
 }
 
+function playerName(player) {
+  return live ? displayName(player.name, player.addr) : player.name;
+}
+
 function render() {
   const game = derive(state);
-  const x = game.players[0] ? displayName(game.players[0].name, game.players[0].addr) : "—";
-  const o = game.players[1] ? displayName(game.players[1].name, game.players[1].addr) : "—";
+  const x = game.players[0] ? playerName(game.players[0]) : "—";
+  const o = game.players[1] ? playerName(game.players[1]) : "—";
   legend.textContent = text.legend(x, o);
 
   const selfIsPlayer = game.players.some((player) => player.addr === identity.addr);
-  if (!canWrite) {
-    status.textContent = text.readOnly;
-  } else if (game.winner) {
+  let phase;
+  if (game.winner) {
     const winner = game.players[game.winner === "X" ? 0 : 1];
-    status.textContent = text.won(
-      winner ? displayName(winner.name, winner.addr) : game.winner,
+    phase = text.won(
+      winner ? playerName(winner) : game.winner,
       game.winner,
     );
   } else if (game.draw) {
-    status.textContent = text.draw;
+    phase = text.draw;
   } else if (game.players.length < 2) {
-    status.textContent = selfIsPlayer ? text.waiting : text.watching;
-  } else if (!selfIsPlayer) {
-    status.textContent = text.watching;
-  } else if (game.nextAddr === identity.addr) {
-    status.textContent = text.yourTurn(game.played % 2 === 0 ? "X" : "O");
+    phase = selfIsPlayer || !canWrite ? text.waiting : text.syncing;
+  } else if (canWrite && game.nextAddr === identity.addr) {
+    phase = text.yourTurn(game.played % 2 === 0 ? "X" : "O");
   } else {
     const next = game.players[game.played % 2];
-    status.textContent = text.turn(
-      displayName(next.name, next.addr),
+    phase = text.turn(
+      playerName(next),
       game.played % 2 === 0 ? "X" : "O",
     );
   }
 
   const playable =
     canWrite && game.active && game.nextAddr === identity.addr;
+  const focus = [...boardNode.children].indexOf(document.activeElement);
   boardNode.replaceChildren(
     ...game.board.map((value, cell) => {
       const button = element("button", "cell", value ?? "");
@@ -255,18 +288,27 @@ function render() {
       return button;
     }),
   );
+  if (focus >= 0 && !boardNode.children[focus].disabled) boardNode.children[focus].focus();
 
   const opponent = game.players.find((player) => player.addr !== identity.addr);
   const here =
     selfIsPlayer && opponent && Date.now() - (seenAt.get(opponent.addr) ?? 0) < PRESENCE_MS;
-  presence.textContent = here ? text.opponentHere : "";
-  presence.hidden = !here;
+  const presenceText = presenceError || (here ? text.opponentHere : "");
+  if (presence.textContent !== presenceText) presence.textContent = presenceText;
+  presence.hidden = !presenceText;
 
   const finished = Boolean(game.winner || game.draw);
-  rematch.hidden = !finished || game.players.length < 2;
+  rematch.hidden = !finished || game.players.length < 2 || !selfIsPlayer || !canWrite;
   const voted = hasVoted(state, game.round, identity.addr);
   rematch.disabled = !canWrite || !selfIsPlayer || voted;
   rematch.textContent = voted ? text.rematchWaiting : text.rematch;
+  const seat = game.players.findIndex((player) => player.addr === identity.addr);
+  const message = [
+    phase, !canWrite && text.readOnly,
+    selfIsPlayer ? `${text.you} · ${seat === 0 ? "X" : "O"}` : game.players.length === 2 && text.watching,
+    !rematch.hidden && rematch.textContent,
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
 }
 
 function send(operation) {
@@ -326,13 +368,20 @@ try {
 // (a refused join, an old host) the game plays exactly the same.
 const PRESENCE_MS = 12_000;
 const seenAt = new Map();
+let presenceError = "";
+function refused(error) {
+  presenceError = [text.noPresence, error && (error?.reason === "busy" ? text.busy : error?.reason === "full" ? text.full : text.unavailable)].filter(Boolean).join(" ");
+  scheduleRender();
+}
+
 function startPresence() {
-  if (!live || typeof host.joinRealtimeChannel !== "function") return;
+  if (!live) return;
+  if (typeof host.joinRealtimeChannel !== "function") return refused();
   let channel;
   try {
     channel = host.joinRealtimeChannel();
-  } catch (_) {
-    return;
+  } catch (error) {
+    return refused(error);
   }
   const encoder = new TextEncoder();
   const decoder = new TextDecoder();
@@ -353,9 +402,17 @@ function startPresence() {
   Promise.resolve(channel.joined).then(
     () => {
       beat();
-      setInterval(beat, PRESENCE_MS / 3);
+      setInterval(() => {
+        beat();
+        for (const [addr, at] of seenAt) {
+          if (Date.now() - at >= PRESENCE_MS) {
+            seenAt.delete(addr);
+            scheduleRender();
+          }
+        }
+      }, PRESENCE_MS / 3)?.unref?.();
     },
-    () => {},
+    refused,
   );
 }
 

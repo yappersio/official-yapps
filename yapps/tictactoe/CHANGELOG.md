@@ -2,6 +2,12 @@
 
 # Tic-tac-toe changelog
 
+## Unreleased
+
+### en
+
+Keep X and O legible in every theme. Show seats, spectator turns, rematch votes and live presence errors.
+
 ## 1.0.0
 
 ### en
