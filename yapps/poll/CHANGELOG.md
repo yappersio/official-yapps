@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Keep vote bars distinct in every theme and show ballot privacy, submission progress, closing time and results.
+
 ## 1.0.0
 
 ### en

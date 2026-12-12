@@ -21,6 +21,11 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    unconfirmed: "Vote not yet confirmed.",
+    publicVote: "Votes are visible to everyone.",
+    hostLabel: "Host",
+    privateVote: "Choose an answer to vote privately.",
+    sending: "Sending vote…",
     title: "Poll",
     away: (name) => `${name}'s Yapp host is offline. It continues when they are back.`,
     someone: "The sender",
@@ -37,6 +42,11 @@ const COPY = {
     ends: (minutes) => (minutes > 0 ? `Closes in ${minutes} min.` : "Closing…"),
   },
   tr: {
+    unconfirmed: "Oy henüz onaylanmadı.",
+    publicVote: "Oylar herkese görünür.",
+    hostLabel: "Ev sahibi",
+    privateVote: "Gizli oy vermek için bir yanıt seç.",
+    sending: "Oy gönderiliyor…",
     title: "Anket",
     away: (name) => `${name} adlı kişinin Yapp sunucusu çevrimdışı. Geri döndüğünde devam eder.`,
     someone: "Gönderen",
@@ -53,6 +63,11 @@ const COPY = {
     ends: (minutes) => (minutes > 0 ? `${minutes} dk sonra kapanır.` : "Kapanıyor…"),
   },
   de: {
+    unconfirmed: "Stimme noch nicht bestätigt.",
+    publicVote: "Alle sehen die Stimmen.",
+    hostLabel: "Gastgeber",
+    privateVote: "Wähle eine Antwort für eine geheime Abstimmung.",
+    sending: "Stimme wird gesendet…",
     title: "Umfrage",
     away: (name) => `Der Yapp-Host von ${name} ist offline. Es geht weiter, sobald die Person zurück ist.`,
     someone: "Der Absender",
@@ -69,6 +84,11 @@ const COPY = {
     ends: (minutes) => (minutes > 0 ? `Endet in ${minutes} Min.` : "Endet…"),
   },
   es: {
+    unconfirmed: "Voto aún sin confirmar.",
+    publicVote: "Todos pueden ver los votos.",
+    hostLabel: "Anfitrión",
+    privateVote: "Elige una respuesta para votar en privado.",
+    sending: "Enviando voto…",
     title: "Encuesta",
     away: (name) => `El anfitrión de la Yapp de ${name} está desconectado. Seguirá cuando vuelva.`,
     someone: "Quien la envió",
@@ -85,6 +105,11 @@ const COPY = {
     ends: (minutes) => (minutes > 0 ? `Cierra en ${minutes} min.` : "Cerrando…"),
   },
   fr: {
+    unconfirmed: "Vote pas encore confirmé.",
+    publicVote: "Les votes sont visibles par tous.",
+    hostLabel: "Hôte",
+    privateVote: "Choisis une réponse pour voter en privé.",
+    sending: "Envoi du vote…",
     title: "Sondage",
     away: (name) => `L'hôte de la Yapp de ${name} est hors ligne. Elle reprendra à son retour.`,
     someone: "L'expéditeur",
@@ -101,6 +126,11 @@ const COPY = {
     ends: (minutes) => (minutes > 0 ? `Ferme dans ${minutes} min.` : "Fermeture…"),
   },
   "pt-BR": {
+    unconfirmed: "Voto ainda não confirmado.",
+    publicVote: "Todos podem ver os votos.",
+    hostLabel: "Anfitrião",
+    privateVote: "Escolha uma resposta para votar em privado.",
+    sending: "Enviando voto…",
     title: "Enquete",
     away: (name) => `O host do Yapp de ${name} está offline. Ele continua quando a pessoa voltar.`,
     someone: "Quem enviou",
@@ -139,6 +169,8 @@ const canWrite = host.yappers ? host.yappers.canWrite !== false : true;
 const self = host.selfAddr || "local";
 
 let state = initialState();
+let notice = "";
+let pending = null;
 if (!live) seedPreview();
 
 const title = document.getElementById("title");
@@ -163,47 +195,67 @@ function stringOrEmpty(value) {
   return typeof value === "string" ? value : "";
 }
 
-function press(option) {
-  if (!canWrite || !canVote(state)) return;
+async function press(option) {
+  if (!canWrite || !canVote(state) || pending) return;
+  notice = "";
   if (state.mode === "setup") {
     const vote = createVote(state, self, option.id);
     if (!vote) return;
+    pending = vote;
     try {
       host.sendUpdate(vote, "");
-    } catch (_) {
-      status.textContent = text.sendFailed;
+      if (!live) {
+        state = reduce(state, { payload: vote, yappers: { sender: { addr: self, device: "d" }, sequence: vote.at } }, deployer);
+        pending = null;
+      }
+      setTimeout(() => {
+        if (pending !== vote) return;
+        pending = null;
+        notice = text.unconfirmed;
+        render();
+      }, 8000)?.unref?.();
+    } catch {
+      pending = null;
+      notice = text.sendFailed;
     }
+    render();
     return;
   }
-  if (!host.host || typeof host.host.call !== "function") {
-    status.textContent = text.refused("host_unavailable");
+  if (typeof host.host?.call !== "function") {
+    notice = text.away(deployerName);
+    render();
     return;
   }
-  Promise.resolve(host.host.call("vote", { option: option.id }))
-    .then(() => {
-      state = withChoice(state, option.id);
-      render();
-    })
-    .catch((error) => {
-      status.textContent = text.refused(error?.code || "internal");
-    });
+  pending = option;
+  render();
+  try {
+    await host.host.call("vote", { option: option.id });
+    state = withChoice(state, option.id);
+  } catch (error) {
+    notice = text.refused(error?.code || "internal");
+  } finally {
+    pending = null;
+    render();
+  }
 }
 
 function render() {
   question.textContent = state.question;
   question.hidden = !state.ready;
-  empty.hidden = state.ready && !state.closed;
+  empty.hidden = state.ready;
   if (!state.ready) empty.textContent = text.away(deployerName);
-  else if (state.closed) empty.textContent = text.closed;
+
 
   const mine = state.mode === "setup" ? myChoices(state, self) : [state.localVote].filter(Boolean);
   const playable = canWrite && canVote(state);
+  const focus = [...options.children].findIndex((row) => row.children[0] === document.activeElement);
   options.replaceChildren(
     ...results(state).map((option) => {
       const row = element("div", "option");
       const button = element("button", "choice");
       button.type = "button";
       button.disabled = !playable;
+      button.setAttribute("aria-disabled", String(!playable || Boolean(pending)));
       const chosen = mine.includes(option.id);
       if (chosen) button.classList.add("chosen");
       button.setAttribute("aria-pressed", chosen ? "true" : "false");
@@ -221,29 +273,20 @@ function render() {
     })
   );
 
-  if (!state.ready) {
-    status.textContent = "";
-    status.hidden = true;
-    return;
-  }
-  status.hidden = false;
-  if (!canWrite) {
-    status.textContent = text.readOnly;
-  } else if (state.closed) {
-    status.textContent = text.closed;
-  } else if (mine.length > 0) {
-    const names = mine
-      .map((id) => state.options.find((option) => option.id === id)?.text ?? id)
-      .join(", ");
-    status.textContent = `${text.voted(names)} · ${text.voters(voterCount(state))}`;
-  } else if (state.mode === "setup") {
-    status.textContent = `${state.multiple ? text.pickMany : text.pickOne} · ${text.voters(voterCount(state))}`;
-  } else {
-    status.textContent = text.voters(voterCount(state));
-  }
-  if (!state.closed && state.endsAt !== null) {
-    status.textContent += ` ${text.ends(Math.ceil(remainingMs(state) / 60_000))}`;
-  }
+  if (focus >= 0) options.children[focus]?.children[0].focus();
+  status.hidden = !state.ready;
+  if (!state.ready) return;
+  const names = mine.map((id) => state.options.find((option) => option.id === id)?.text ?? id).join(", ");
+  const message = [
+    state.closed && text.closed, !canWrite && text.readOnly,
+    pending && text.sending, notice,
+    [names && text.voted(names), text.voters(voterCount(state))].filter(Boolean).join(" · "),
+    playable && (state.mode === "setup" ? text.publicVote : text.privateVote),
+    playable && state.mode === "setup" && (state.multiple ? text.pickMany : text.pickOne),
+    deployerIsBot && `${text.hostLabel} · ${deployerName}`,
+    !state.closed && state.endsAt !== null && text.ends(Math.ceil(remainingMs(state) / 60_000)),
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
 }
 
 let pendingFrame = null;
@@ -261,10 +304,17 @@ const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own));
 host.setUpdateListener(
   checkpoints.listen((update) => {
     state = reduce(state, update, deployer, deployerIsBot);
+    if (update.yappers?.sender?.addr === self && update.payload?.kind === "vote" && (pending?.at === update.payload.at || notice === text.unconfirmed)) {
+      pending = null;
+      notice = "";
+    }
     scheduleRender();
   }),
 );
 checkpoints.watch();
+setInterval(() => {
+  if (state.endsAt !== null && !state.closed) scheduleRender();
+}, 30_000)?.unref?.();
 
 render();
 
