@@ -2,8 +2,7 @@
 //
 // Whiteboard. Strokes are drawn with pointer events; a pen that is down streams
 // its new points on the realtime channel as previews, and a finished stroke is
-// batched into a shared update everyone folds the same way (logic.js). Colours
-// and the paper come from the app's theme (--yp-* via the CSS variables).
+// batched into a shared update everyone folds the same way (logic.js).
 
 import {
   GRID,
@@ -31,12 +30,16 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    unavailable: "Check your connection and reopen the chat.",
+    full: "The live session is full.",
+    busy: "A call is in progress.",
+    keys: "Arrows move the pen. Space starts or ends a stroke.",
     title: "Whiteboard",
     pen: "Pen",
     eraser: "Eraser",
     undo: "Undo",
     clear: "Clear",
-    colour: (index) => `Colour ${index + 1}`,
+    colour: (index) => ["Black", "Blue", "Red", "Green", "Orange", "Violet", "Magenta", "Slate"][index],
     size: (index) => `Size ${index + 1}`,
     ready: "Draw on the board. Everyone sees it.",
     readOnly: "This chat is read only here.",
@@ -46,12 +49,16 @@ const COPY = {
     cleared: "The board was cleared.",
   },
   tr: {
+    unavailable: "Bağlantını kontrol edip sohbeti yeniden aç.",
+    full: "Canlı oturum dolu.",
+    busy: "Bir görüşme sürüyor.",
+    keys: "Oklarla kalemi taşı. Boşlukla çizgiyi başlat veya bitir.",
     title: "Beyaz Tahta",
     pen: "Kalem",
     eraser: "Silgi",
     undo: "Geri al",
     clear: "Temizle",
-    colour: (index) => `Renk ${index + 1}`,
+    colour: (index) => ["Siyah", "Mavi", "Kırmızı", "Yeşil", "Turuncu", "Mor", "Macenta", "Arduvaz"][index],
     size: (index) => `Kalınlık ${index + 1}`,
     ready: "Tahtaya çiz. Herkes görür.",
     readOnly: "Bu sohbet burada salt okunur.",
@@ -61,12 +68,16 @@ const COPY = {
     cleared: "Tahta temizlendi.",
   },
   de: {
+    unavailable: "Prüfe die Verbindung und öffne den Chat erneut.",
+    full: "Die Live-Sitzung ist voll.",
+    busy: "Ein Anruf läuft.",
+    keys: "Pfeiltasten bewegen den Stift. Leertaste startet oder beendet den Strich.",
     title: "Whiteboard",
     pen: "Stift",
     eraser: "Radierer",
     undo: "Rückgängig",
     clear: "Leeren",
-    colour: (index) => `Farbe ${index + 1}`,
+    colour: (index) => ["Schwarz", "Blau", "Rot", "Grün", "Orange", "Violett", "Magenta", "Schiefergrau"][index],
     size: (index) => `Größe ${index + 1}`,
     ready: "Zeichne auf die Tafel. Alle sehen es.",
     readOnly: "Dieser Chat ist hier schreibgeschützt.",
@@ -76,12 +87,16 @@ const COPY = {
     cleared: "Die Tafel wurde geleert.",
   },
   es: {
+    unavailable: "Revisa tu conexión y vuelve a abrir el chat.",
+    full: "La sesión en vivo está llena.",
+    busy: "Hay una llamada en curso.",
+    keys: "Mueve el lápiz con las flechas. Espacio inicia o termina el trazo.",
     title: "Pizarra",
     pen: "Lápiz",
     eraser: "Borrador",
     undo: "Deshacer",
     clear: "Borrar todo",
-    colour: (index) => `Color ${index + 1}`,
+    colour: (index) => ["Negro", "Azul", "Rojo", "Verde", "Naranja", "Violeta", "Magenta", "Gris pizarra"][index],
     size: (index) => `Tamaño ${index + 1}`,
     ready: "Dibuja en la pizarra. Todos lo ven.",
     readOnly: "Este chat es de solo lectura aquí.",
@@ -91,12 +106,16 @@ const COPY = {
     cleared: "Se borró la pizarra.",
   },
   fr: {
+    unavailable: "Vérifie ta connexion et rouvre la discussion.",
+    full: "La session en direct est complète.",
+    busy: "Un appel est en cours.",
+    keys: "Déplace le stylo avec les flèches. Espace commence ou termine le trait.",
     title: "Tableau blanc",
     pen: "Crayon",
     eraser: "Gomme",
     undo: "Annuler",
     clear: "Effacer tout",
-    colour: (index) => `Couleur ${index + 1}`,
+    colour: (index) => ["Noir", "Bleu", "Rouge", "Vert", "Orange", "Violet", "Magenta", "Gris ardoise"][index],
     size: (index) => `Taille ${index + 1}`,
     ready: "Dessine sur le tableau. Tout le monde le voit.",
     readOnly: "Cette discussion est en lecture seule ici.",
@@ -106,12 +125,16 @@ const COPY = {
     cleared: "Le tableau a été effacé.",
   },
   "pt-BR": {
+    unavailable: "Verifique sua conexão e reabra a conversa.",
+    full: "A sessão ao vivo está lotada.",
+    busy: "Há uma chamada em andamento.",
+    keys: "Mova a caneta com as setas. Espaço inicia ou termina o traço.",
     title: "Quadro branco",
     pen: "Caneta",
     eraser: "Borracha",
     undo: "Desfazer",
     clear: "Limpar",
-    colour: (index) => `Cor ${index + 1}`,
+    colour: (index) => ["Preto", "Azul", "Vermelho", "Verde", "Laranja", "Violeta", "Magenta", "Cinza-ardósia"][index],
     size: (index) => `Tamanho ${index + 1}`,
     ready: "Desenhe no quadro. Todos veem.",
     readOnly: "Esta conversa é somente leitura aqui.",
@@ -155,6 +178,7 @@ let flushTimer = null;
 let liveTimer = null;
 let channel = null;
 let liveOff = false;
+let refusal = "";
 let clearedNotice = false;
 let sendFailed = false;
 
@@ -173,6 +197,7 @@ previewBanner.hidden = live;
 const canvas = document.createElement("canvas");
 canvas.width = GRID;
 canvas.height = GRID;
+canvas.tabIndex = canWrite ? 0 : -1;
 board.append(canvas);
 const context = canvas.getContext?.("2d") ?? null;
 
@@ -183,7 +208,7 @@ function element(tag, className, content) {
   return node;
 }
 
-function themeColour(index) {
+function inkColour(index) {
   const value = globalThis.getComputedStyle?.(document.documentElement)?.getPropertyValue(`--pen-${index}`);
   return String(value || "").trim() || "currentColor";
 }
@@ -213,7 +238,7 @@ function paint(stroke, colours) {
 function redraw() {
   if (!context) return;
   context.clearRect(0, 0, GRID, GRID);
-  const palette = Array.from({ length: PALETTE }, (_, index) => themeColour(index));
+  const palette = Array.from({ length: PALETTE }, (_, index) => inkColour(index));
   const merged = visibleStrokes(state).concat(
     [...local.values()].filter((stroke) => stroke.k >= state.epoch),
   );
@@ -237,14 +262,19 @@ function scheduleRedraw() {
 }
 
 function renderStatus() {
-  if (!canWrite) status.textContent = text.readOnly;
-  else if (sendFailed) status.textContent = text.sendFailed;
-  else if (liveOff) status.textContent = text.live;
-  else if (clearedNotice) status.textContent = text.cleared;
-  else status.textContent = text.ready;
+  const message = [
+    canWrite ? text.ready : text.readOnly,
+    sendFailed && text.sendFailed,
+    clearedNotice && text.cleared,
+    liveOff && text.live, refusal,
+    document.activeElement === canvas && text.keys,
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
 }
 
 function buttons() {
+  const group = document.activeElement?.parentElement;
+  const index = [tools, colours, sizes].includes(group) ? [...group.children].indexOf(document.activeElement) : -1;
   tools.setAttribute("aria-label", text.title);
   const make = (label, onClick, className = "btn") => {
     const button = element("button", className, label);
@@ -267,6 +297,7 @@ function buttons() {
       swatch.type = "button";
       swatch.disabled = !canWrite;
       swatch.setAttribute("aria-label", text.colour(index));
+      swatch.title = text.colour(index);
       swatch.setAttribute("aria-pressed", index === colour && tool === "pen" ? "true" : "false");
       swatch.style = `--swatch: var(--pen-${index})`;
       swatch.addEventListener("click", () => {
@@ -278,14 +309,14 @@ function buttons() {
     }),
   );
   sizes.replaceChildren(
-    ...SIZES.map((value, index) => {
+    ...SIZES.map((_, index) => {
       const button = element("button", "btn size");
       button.type = "button";
       button.disabled = !canWrite;
       button.setAttribute("aria-label", text.size(index));
       button.setAttribute("aria-pressed", index === size ? "true" : "false");
       const dot = element("i");
-      dot.style = `--dot: ${Math.max(6, Math.round(value / 2.4))}px`;
+      dot.style = `--dot: ${Math.min(28, 4 + index * 6)}px`;
       button.append(dot);
       button.addEventListener("click", () => {
         size = index;
@@ -294,6 +325,7 @@ function buttons() {
       return button;
     }),
   );
+  if (index >= 0) group.children[index].focus();
 }
 
 function setTool(next) {
@@ -387,12 +419,16 @@ canvas.addEventListener("pointerdown", (event) => {
   if (!canWrite || drawing) return;
   event.preventDefault?.();
   canvas.setPointerCapture?.(event.pointerId);
+  beginStroke(pointOf(event));
+});
+
+function beginStroke(point) {
   counter += 1;
-  drawing = { id: `${nonce}${counter.toString(36)}`, path: pointOf(event), sent: 0 };
+  drawing = { id: `${nonce}${counter.toString(36)}`, path: point, sent: 0 };
   liveTimer = setInterval(() => sendLive(false), 100);
   liveTimer?.unref?.();
   scheduleRedraw();
-});
+}
 
 canvas.addEventListener("pointermove", (event) => {
   if (!drawing) return;
@@ -422,6 +458,43 @@ function finish() {
 canvas.addEventListener("pointerup", finish);
 canvas.addEventListener("pointercancel", finish);
 
+// Keep the keyboard cursor out of the drawing and the shared strokes.
+const cursor = document.createElement("span");
+cursor.hidden = true;
+document.getElementById("board").append(cursor);
+let x = GRID / 2;
+let y = GRID / 2;
+function showCursor() {
+  cursor.hidden = !canWrite;
+  cursor.className = drawing ? "cursor down" : "cursor";
+  cursor.style = `left: ${100 * x / GRID}%; top: ${100 * y / GRID}%`;
+}
+canvas.setAttribute("aria-label", text.keys);
+canvas.addEventListener("focus", () => { showCursor(); renderStatus(); });
+canvas.addEventListener("blur", () => {
+  cursor.hidden = true;
+  renderStatus();
+  finish();
+});
+canvas.addEventListener("keydown", (event) => {
+  if (!canWrite) return;
+  const step = event.shiftKey ? 40 : 10;
+  const delta = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[event.key];
+  if (event.key === " " || event.key === "Enter") {
+    if (!event.repeat) drawing ? finish() : beginStroke([x, y]);
+  } else if (delta) {
+    x = Math.max(0, Math.min(GRID, x + delta[0]));
+    y = Math.max(0, Math.min(GRID, y + delta[1]));
+    if (drawing) {
+      drawing.path.push(x, y);
+      if (drawing.path.length >= 24000) finish();
+      scheduleRedraw();
+    }
+  } else return;
+  event.preventDefault();
+  showCursor();
+});
+
 // Updates and realtime ----------------------------------------------------
 
 // Yappers checkpoints (`checkpoint.js`): a checkpoint part reaches the handler as the operations
@@ -437,6 +510,7 @@ host.setUpdateListener(
     }
     const payload = update?.payload ?? update;
     if (payload?.kind === "strokes" && Array.isArray(payload.strokes)) {
+      clearedNotice = false;
       const ids = payload.strokes.map((stroke) => stroke?.i).filter((id) => typeof id === "string");
       settleLive(previews, ids);
       if (updateSender(update) === self) for (const id of ids) local.delete(id);
@@ -455,11 +529,13 @@ if (typeof host.joinRealtimeChannel === "function") {
       applyLive(previews, frameData, Date.now());
       scheduleRedraw();
     });
-    channel.joined?.catch(() => {
+    channel.joined?.catch((error) => {
+      refusal = (error?.reason === "busy" ? text.busy : error?.reason === "full" ? text.full : text.unavailable);
       liveOff = true;
       renderStatus();
     });
-  } catch (_) {
+  } catch (error) {
+    refusal = (error?.reason === "busy" ? text.busy : error?.reason === "full" ? text.full : text.unavailable);
     channel = null;
     liveOff = true;
   }
@@ -471,9 +547,6 @@ const sweep = setInterval(() => {
   if (previews.size > 0) scheduleRedraw();
 }, 1000);
 sweep?.unref?.();
-globalThis.MutationObserver &&
-  new MutationObserver(scheduleRedraw).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
-
 buttons();
 renderStatus();
 redraw();

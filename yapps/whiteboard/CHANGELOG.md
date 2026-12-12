@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Eight distinct inks stay visible on white paper in every theme. Added keyboard drawing and live connection feedback.
+
 ## 1.0.0
 
 ### en

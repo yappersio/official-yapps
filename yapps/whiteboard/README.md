@@ -18,5 +18,4 @@ A shared drawing board: pen, eraser, eight colours, four sizes.
   older epoch are dropped on every peer, and a stroke drawn at the same moment as a clear is cleared
   everywhere, not only on some devices. A clear from anyone else is ignored.
 - **Bounded.** The newest 4,000 strokes are kept; a long board stays cheap to replay.
-- Colours come from the app's theme (text, accent, danger, success, warning, muted); the paper is
-  the app's surface colour.
+- Every theme uses the same inks on white paper. Use the arrow keys to move the pen and Space to begin or end a stroke.
