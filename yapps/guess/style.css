@@ -1,7 +1,6 @@
 /* MIT License. Copyright (c) 2026 Yappers contributors. */
 /* In Yappers (`[yappers] theme = "app"`) the host sets the app's look as --yp-* on the root;
- * elsewhere the fallbacks below follow prefers-color-scheme. Colours, radii and fonts are
- * written only here, as fallbacks; every rule below reads a variable. */
+ * elsewhere the fallbacks follow prefers-color-scheme. Content has a fixed palette. */
 :root {
   color-scheme: light dark;
   --bg: var(--yp-bg, #f4f6f8);
@@ -48,7 +47,7 @@ body {
   font-family: var(--font);
   font-size: 16px;
   line-height: 1.45;
-  padding: 16px;
+  padding: clamp(12px, 3vw, 24px);
 }
 .app { margin: 0 auto; max-width: 520px; }
 .header h1 { font-size: 1.5rem; margin: 0.25rem 0 0.75rem; }
@@ -91,12 +90,21 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { scroll-behavior: auto !important; transition: none !important; }
 }
-:root { --pen-0: var(--text); --pen-1: var(--accent); --pen-2: var(--danger); --pen-3: var(--success); --pen-4: var(--warning); --pen-5: var(--muted); }
+:root {
+  --paper: #fff;
+  --pen-0: #182238;
+  --pen-1: #165ace;
+  --pen-2: #c32638;
+  --pen-3: #007952;
+  --pen-4: #c45400;
+  --pen-5: #773bc5;
+}
 .word { font-size: 1.4rem; font-weight: 700; letter-spacing: 0.15em; text-align: center; overflow-wrap: anywhere; }
 .timer { font-variant-numeric: tabular-nums; }
 .paper {
   aspect-ratio: 1;
-  background: var(--surface);
+  position: relative;
+  background: var(--paper);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   margin: 0 0 0.75rem;
@@ -106,12 +114,12 @@ body {
 .paper canvas { display: block; height: 100%; touch-action: none; width: 100%; }
 .swatch {
   background: var(--swatch);
-  border: 2px solid var(--line);
+  border: 3px solid var(--paper);
   border-radius: var(--radius-pill);
   cursor: pointer;
-  height: 32px;
+  height: 40px;
   padding: 0;
-  width: 32px;
+  width: 40px;
 }
 .swatch[aria-pressed="true"] { border-color: var(--text); outline: 2px solid var(--accent); outline-offset: 1px; }
 .size { align-items: center; display: inline-flex; justify-content: center; min-width: 40px; }
@@ -132,3 +140,30 @@ body {
 .feed li { color: var(--muted); }
 .away { background: var(--accent-soft); border: 1px solid var(--warning); border-radius: var(--radius); margin: 0 0 0.75rem; padding: 0.6rem 0.85rem; }
 h2 { font-size: 1rem; margin: 0.75rem 0 0.4rem; }
+
+.swatch[aria-pressed="true"] { box-shadow: inset 0 0 0 4px var(--pen-0), inset 0 0 0 7px var(--paper); }
+.swatch:focus-visible, .swatch[aria-pressed="true"]:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+canvas:focus-visible { outline: 3px solid var(--pen-1); outline-offset: -3px; }
+.cursor {
+  position: absolute;
+  pointer-events: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--pen-0);
+  box-shadow: 0 0 0 2px var(--paper);
+}
+.cursor.down { background: var(--pen-0); }
+
+.row:empty, .word:empty, .feed:empty, .scores:empty { display: none; }
+
+.app { overflow-wrap: anywhere; }
+.status { white-space: pre-line; line-height: 1.5; font-size: 0.95rem; font-weight: 400; }
+.status::first-line { font-weight: 650; }
+button { min-width: 40px; min-height: 40px; font-weight: 600; }
+button:enabled:hover { border-color: var(--accent); }
+button.primary, .btn { font-weight: 600; }
+input::placeholder { color: var(--muted); opacity: 1; }
+.btn[aria-pressed="true"] { box-shadow: inset 0 0 0 1px var(--accent); }
+.size { padding: 4px; }

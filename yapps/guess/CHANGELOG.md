@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Use theme-independent drawing colors and keyboard strokes. Show player and host roles, joining, live drawing errors and the next game action.
+
 ## 1.0.0
 
 ### en

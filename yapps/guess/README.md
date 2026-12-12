@@ -31,4 +31,4 @@ and count. Frames carry no proof of who sent them, so someone could scribble on 
 the word or the score. The picture is not stored; if the channel is refused the round still plays,
 without the picture.
 
-Colours come from the app's theme; the paper is its surface colour.
+Every theme uses the same inks on white paper. Use the arrow keys to move the pen and Space to begin or end a stroke.

@@ -8,6 +8,7 @@
 import {
   GRID,
   PALETTE,
+  MAX_PLAYERS,
   REVEAL_GRACE_MS,
   SIZES,
   applyFrame,
@@ -43,6 +44,16 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    drawingNow: (name) => `${name} is drawing.`,
+    next: "Waiting for the host…",
+    joining: "Joining…",
+    player: "Player",
+    watch: "Spectator",
+    hostLabel: "Host",
+    unavailable: "Check your connection and reopen the chat.",
+    full: "The live session is full.",
+    busy: "A call is in progress.",
+    keys: "Arrows move the pen. Space starts or ends a stroke.",
     title: "Draw & guess",
     join: "Join the game",
     start: "Start the game",
@@ -53,7 +64,7 @@ const COPY = {
     scores: "Scores",
     feed: "Guesses",
     clear: "Clear drawing",
-    colour: (n) => `Colour ${n}`,
+    colour: (index) => ["Black", "Blue", "Red", "Green", "Orange", "Violet"][index],
     size: (n) => `Size ${n}`,
     you: "you",
     someone: "The sender",
@@ -74,12 +85,22 @@ const COPY = {
     over: (names) => (names ? `Game over. Winner: ${names}.` : "Game over."),
     readOnly: "This chat is read only here.",
     spectator: "Join the game to guess.",
-    noPicture: "Live drawing is off. You can still guess.",
+    noPicture: "Live drawing is unavailable.",
     preview: "Preview: open this app in Yappers to play.",
     sendFailed: "That could not be sent. Try again.",
     needTwo: "Two players are needed to start.",
   },
   tr: {
+    drawingNow: (name) => `${name} çiziyor.`,
+    next: "Ev sahibi bekleniyor…",
+    joining: "Katılınıyor…",
+    player: "Oyuncu",
+    watch: "İzleyici",
+    hostLabel: "Ev sahibi",
+    unavailable: "Bağlantını kontrol edip sohbeti yeniden aç.",
+    full: "Canlı oturum dolu.",
+    busy: "Bir görüşme sürüyor.",
+    keys: "Oklarla kalemi taşı. Boşlukla çizgiyi başlat veya bitir.",
     title: "Çiz ve tahmin et",
     join: "Oyuna katıl",
     start: "Oyunu başlat",
@@ -90,7 +111,7 @@ const COPY = {
     scores: "Puanlar",
     feed: "Tahminler",
     clear: "Çizimi sil",
-    colour: (n) => `Renk ${n}`,
+    colour: (index) => ["Siyah", "Mavi", "Kırmızı", "Yeşil", "Turuncu", "Mor"][index],
     size: (n) => `Kalınlık ${n}`,
     you: "sen",
     someone: "Gönderen",
@@ -111,12 +132,22 @@ const COPY = {
     over: (names) => (names ? `Oyun bitti. Kazanan: ${names}.` : "Oyun bitti."),
     readOnly: "Bu sohbet burada salt okunur.",
     spectator: "Tahmin etmek için oyuna katıl.",
-    noPicture: "Canlı çizim kapalı. Yine de tahmin edebilirsin.",
+    noPicture: "Canlı çizim kullanılamıyor.",
     preview: "Önizleme: oynamak için bu uygulamayı Yappers'ta aç.",
     sendFailed: "Gönderilemedi. Tekrar dene.",
     needTwo: "Başlamak için iki oyuncu gerekir.",
   },
   de: {
+    drawingNow: (name) => `${name} zeichnet.`,
+    next: "Warte auf den Gastgeber…",
+    joining: "Beitritt läuft…",
+    player: "Spieler",
+    watch: "Zuschauer",
+    hostLabel: "Gastgeber",
+    unavailable: "Prüfe die Verbindung und öffne den Chat erneut.",
+    full: "Die Live-Sitzung ist voll.",
+    busy: "Ein Anruf läuft.",
+    keys: "Pfeiltasten bewegen den Stift. Leertaste startet oder beendet den Strich.",
     title: "Zeichnen & Raten",
     join: "Dem Spiel beitreten",
     start: "Spiel starten",
@@ -127,7 +158,7 @@ const COPY = {
     scores: "Punkte",
     feed: "Tipps",
     clear: "Zeichnung löschen",
-    colour: (n) => `Farbe ${n}`,
+    colour: (index) => ["Schwarz", "Blau", "Rot", "Grün", "Orange", "Violett"][index],
     size: (n) => `Größe ${n}`,
     you: "du",
     someone: "Der Absender",
@@ -148,12 +179,22 @@ const COPY = {
     over: (names) => (names ? `Spiel vorbei. Gewinner: ${names}.` : "Spiel vorbei."),
     readOnly: "Dieser Chat ist hier schreibgeschützt.",
     spectator: "Tritt dem Spiel bei, um zu raten.",
-    noPicture: "Live-Zeichnen ist aus. Du kannst trotzdem raten.",
+    noPicture: "Live-Zeichnen ist nicht verfügbar.",
     preview: "Vorschau: Öffne diese App in Yappers, um zu spielen.",
     sendFailed: "Das konnte nicht gesendet werden. Versuch es noch einmal.",
     needTwo: "Zum Starten braucht es zwei Spieler.",
   },
   es: {
+    drawingNow: (name) => `${name} está dibujando.`,
+    next: "Esperando al anfitrión…",
+    joining: "Entrando…",
+    player: "Jugador",
+    watch: "Espectador",
+    hostLabel: "Anfitrión",
+    unavailable: "Revisa tu conexión y vuelve a abrir el chat.",
+    full: "La sesión en vivo está llena.",
+    busy: "Hay una llamada en curso.",
+    keys: "Mueve el lápiz con las flechas. Espacio inicia o termina el trazo.",
     title: "Dibuja y adivina",
     join: "Unirse a la partida",
     start: "Empezar la partida",
@@ -164,7 +205,7 @@ const COPY = {
     scores: "Puntos",
     feed: "Respuestas",
     clear: "Borrar el dibujo",
-    colour: (n) => `Color ${n}`,
+    colour: (index) => ["Negro", "Azul", "Rojo", "Verde", "Naranja", "Violeta"][index],
     size: (n) => `Tamaño ${n}`,
     you: "tú",
     someone: "Quien la envió",
@@ -185,12 +226,22 @@ const COPY = {
     over: (names) => (names ? `Fin de la partida. Gana: ${names}.` : "Fin de la partida."),
     readOnly: "Este chat es de solo lectura aquí.",
     spectator: "Únete a la partida para adivinar.",
-    noPicture: "El dibujo en vivo está apagado. Aún puedes adivinar.",
+    noPicture: "El dibujo en vivo no está disponible.",
     preview: "Vista previa: abre esta app en Yappers para jugar.",
     sendFailed: "No se pudo enviar. Inténtalo de nuevo.",
     needTwo: "Hacen falta dos jugadores para empezar.",
   },
   fr: {
+    drawingNow: (name) => `${name} dessine.`,
+    next: "En attente de l’hôte…",
+    joining: "Connexion…",
+    player: "Joueur",
+    watch: "Spectateur",
+    hostLabel: "Hôte",
+    unavailable: "Vérifie ta connexion et rouvre la discussion.",
+    full: "La session en direct est complète.",
+    busy: "Un appel est en cours.",
+    keys: "Déplace le stylo avec les flèches. Espace commence ou termine le trait.",
     title: "Dessine et devine",
     join: "Rejoindre la partie",
     start: "Lancer la partie",
@@ -201,7 +252,7 @@ const COPY = {
     scores: "Scores",
     feed: "Propositions",
     clear: "Effacer le dessin",
-    colour: (n) => `Couleur ${n}`,
+    colour: (index) => ["Noir", "Bleu", "Rouge", "Vert", "Orange", "Violet"][index],
     size: (n) => `Taille ${n}`,
     you: "toi",
     someone: "L'expéditeur",
@@ -222,12 +273,22 @@ const COPY = {
     over: (names) => (names ? `Partie terminée. Gagnant : ${names}.` : "Partie terminée."),
     readOnly: "Cette discussion est en lecture seule ici.",
     spectator: "Rejoins la partie pour deviner.",
-    noPicture: "Le dessin en direct est coupé. Tu peux quand même deviner.",
+    noPicture: "Le dessin en direct est indisponible.",
     preview: "Aperçu : ouvre cette appli dans Yappers pour jouer.",
     sendFailed: "Impossible d'envoyer. Réessaie.",
     needTwo: "Il faut deux joueurs pour commencer.",
   },
   "pt-BR": {
+    drawingNow: (name) => `${name} está desenhando.`,
+    next: "Aguardando o anfitrião…",
+    joining: "Entrando…",
+    player: "Jogador",
+    watch: "Espectador",
+    hostLabel: "Anfitrião",
+    unavailable: "Verifique sua conexão e reabra a conversa.",
+    full: "A sessão ao vivo está lotada.",
+    busy: "Há uma chamada em andamento.",
+    keys: "Mova a caneta com as setas. Espaço inicia ou termina o traço.",
     title: "Desenhe e adivinhe",
     join: "Entrar no jogo",
     start: "Começar o jogo",
@@ -238,7 +299,7 @@ const COPY = {
     scores: "Pontos",
     feed: "Palpites",
     clear: "Apagar o desenho",
-    colour: (n) => `Cor ${n}`,
+    colour: (index) => ["Preto", "Azul", "Vermelho", "Verde", "Laranja", "Violeta"][index],
     size: (n) => `Tamanho ${n}`,
     you: "você",
     someone: "Quem enviou",
@@ -259,7 +320,7 @@ const COPY = {
     over: (names) => (names ? `Fim de jogo. Vencedor: ${names}.` : "Fim de jogo."),
     readOnly: "Esta conversa é somente leitura aqui.",
     spectator: "Entre no jogo para adivinhar.",
-    noPicture: "O desenho ao vivo está desligado. Você ainda pode adivinhar.",
+    noPicture: "O desenho ao vivo está indisponível.",
     preview: "Prévia: abra este app no Yappers para jogar.",
     sendFailed: "Não foi possível enviar. Tente de novo.",
     needTwo: "São necessários dois jogadores para começar.",
@@ -314,9 +375,11 @@ let secret = loadSecret();
 let committedRound = "";
 let revealedRound = "";
 let joinSentAt = 0;
+let failed = false;
 const canvas = initialCanvas();
 let channel = null;
 let liveOff = false;
+let refusal = "";
 let drawing = null;
 let tool = { colour: 0, size: 1 };
 let strokeCounter = 0;
@@ -330,6 +393,7 @@ el("preview").textContent = text.preview;
 el("preview").hidden = live;
 el("send").textContent = text.send;
 el("guess").placeholder = text.guess;
+el("guess").setAttribute("aria-label", text.guess);
 el("scores-title").textContent = text.scores;
 el("feed-title").textContent = text.feed;
 
@@ -360,10 +424,12 @@ function saveSecret() {
 
 function send(payload, summary = "") {
   try {
+    failed = false;
     host.sendUpdate(payload, summary);
     return true;
   } catch (_) {
-    el("status").textContent = text.sendFailed;
+    failed = true;
+    scheduleRender();
     return false;
   }
 }
@@ -391,19 +457,28 @@ function secondsLeft(game) {
 
 function render() {
   const game = state.game;
-  const status = el("status");
+  let phase = "";
   const away = el("away");
   const word = el("word");
   const controls = el("controls");
   const guessRow = el("guess-row");
   const tools = el("tools");
   const iAmIn = Boolean(game && playerOf(game, self));
-  const isDrawer = Boolean(game && game.drawer === self);
+  const isDrawer = Boolean(canWrite && game && game.drawer === self);
+  const canJoin = game && canWrite && !iAmIn && game.phase !== "over" && game.players.length < MAX_PLAYERS;
+  const joining = canJoin && joinSentAt && Date.now() - joinSentAt < OVERDUE_MS;
+  surface.tabIndex = iAmDrawing() ? 0 : -1;
+  if (!iAmDrawing()) {
+    cursor.hidden = true;
+    drawing = null;
+  }
   away.hidden = true;
   word.textContent = "";
-  paper.hidden = true;
-  tools.hidden = true;
-  guessRow.hidden = true;
+  if (!game) {
+    paper.hidden = true;
+    tools.hidden = true;
+    guessRow.hidden = true;
+  }
   const buttons = [];
   const button = (label, onClick, className = "btn") => {
     const node = element("button", className, label);
@@ -413,7 +488,7 @@ function render() {
   };
 
   if (!game) {
-    status.textContent = text.waitingHost(deployerName);
+    phase = text.waitingHost(deployerName);
     if (!hosting) {
       away.hidden = false;
       away.textContent = text.away(deployerName);
@@ -422,44 +497,60 @@ function render() {
     // After the host's time-up it waits for the drawer's reveal, up to the grace.
     const grace = game.phase === "draw" && game.timeUp ? REVEAL_GRACE_MS : 0;
     const overdue = game.endsAt !== null && Date.now() > game.endsAt + grace + OVERDUE_MS;
-    if (overdue && !hosting) {
+    if ((overdue || (canJoin && joinSentAt && !joining)) && !hosting) {
       away.hidden = false;
       away.textContent = text.away(deployerName);
     }
     const head = game.round > 0 ? `${text.round(game.round, game.rounds)} · ` : "";
-    if (!canWrite) status.textContent = text.readOnly;
-    else if (game.phase === "lobby") {
-      status.textContent = hosting ? text.lobbyHost(game.players.length) : text.lobby(game.players.length);
+    if (game.phase === "lobby") {
+      phase = hosting ? text.lobbyHost(game.players.length) : text.lobby(game.players.length);
     } else if (game.phase === "pick") {
-      status.textContent = head + (isDrawer ? text.pickingYou : text.picking(nameOf(game.drawer)));
+      phase = head + (isDrawer ? text.pickingYou : text.picking(nameOf(game.drawer)));
+    } else if (game.phase === "draw" && game.timeUp) {
+      phase = head + text.next;
+      word.textContent = mask(game.len);
     } else if (game.phase === "draw") {
       const time = text.time(secondsLeft(game));
-      status.textContent = isDrawer && secret?.round === game.round
+      phase = isDrawer && ownSecret(game)
         ? `${head}${text.drawYou(secret.word)} ${time}`
-        : `${head}${text.drawOther(nameOf(game.drawer))} ${time}`;
-      word.textContent = isDrawer && secret?.round === game.round ? secret.word : mask(game.len);
+        : `${head}${(canWrite && iAmIn ? text.drawOther : text.drawingNow)(nameOf(game.drawer))} ${time}`;
+      word.textContent = isDrawer && ownSecret(game) ? secret.word : mask(game.len);
     } else if (game.phase === "between") {
-      status.textContent = head + describeOutcome(game);
+      phase = head + describeOutcome(game);
       word.textContent = game.word ?? "";
     } else {
-      status.textContent = text.over(winners(game).map((player) => player.n).join(", "));
+      phase = text.over(winners(game).map((player) => player.n).join(", "));
     }
 
     const showPaper = game.phase === "draw" || game.phase === "between" || game.phase === "pick";
     paper.hidden = !showPaper;
-    tools.hidden = !(canWrite && isDrawer && game.phase === "draw");
-    guessRow.hidden = !(canWrite && iAmIn && !isDrawer && game.phase === "draw");
-    if (liveOff && showPaper && !isDrawer) status.textContent += ` ${text.noPicture}`;
-    if (canWrite && !iAmIn && game.phase !== "over") button(text.join, joinGame, "btn primary");
+    tools.hidden = !iAmDrawing();
+    guessRow.hidden = game.timeUp || !(canWrite && iAmIn && !isDrawer && game.phase === "draw");
+    if (canJoin) {
+      button(joining ? text.joining : text.join, joinGame, "btn primary");
+      buttons[0].disabled = Boolean(joining);
+    }
     if (canWrite && hosting && (game.phase === "lobby" || game.phase === "over")) {
       const ready = game.players.length >= 2;
       button(game.phase === "over" ? text.again : ready ? text.start : text.needTwo, () => hostAct(() => startGame(keeper, Date.now())), "btn primary");
       if (!ready) buttons[buttons.length - 1].disabled = true;
     }
     if (canWrite && hosting && game.phase === "over") button(text.lobbyButton, () => hostAct(() => backToLobby(keeper)));
-    if (!iAmIn && canWrite && game.phase !== "lobby" && game.phase !== "over") status.textContent += ` ${text.spectator}`;
   }
-  controls.replaceChildren(...buttons);
+  const message = [
+    failed && text.sendFailed, phase,
+    [`${text.hostLabel} · ${hosting ? text.you : deployerName}`,
+      !canWrite ? text.readOnly : game && (iAmIn ? text.player : text.watch)].filter(Boolean).join(" · "),
+    joining ? text.joining : canJoin && text.spectator,
+    game?.phase === "over" && (hosting ? text.again : text.next),
+    liveOff && text.noPicture, refusal,
+    document.activeElement === surface && text.keys,
+  ].filter(Boolean).join("\n");
+  if (el("status").textContent !== message) el("status").textContent = message;
+  if (controls.children.length !== buttons.length || buttons.some((node, j) =>
+    node.textContent !== controls.children[j].textContent || node.disabled !== controls.children[j].disabled)) {
+    controls.replaceChildren(...buttons);
+  }
   renderTools();
   renderScores();
   paintCanvas();
@@ -475,6 +566,8 @@ function describeOutcome(game) {
 function renderScores() {
   const game = state.game;
   const list = el("scores");
+  el("scores-title").hidden = !game?.players.length;
+  el("feed-title").hidden = !game || !state.feed.some((entry) => entry.round === game.round);
   if (!game) {
     list.replaceChildren();
     el("feed").replaceChildren();
@@ -483,7 +576,7 @@ function renderScores() {
   list.replaceChildren(
     ...ranking(game).map((player) => {
       const row = element("li", `${player.a === game.drawer && game.phase === "draw" ? "drawing" : ""} ${player.a === self ? "me" : ""}`.trim());
-      row.append(element("span", "", player.a === self ? `${player.n} (${text.you})` : player.n), element("span", "", String(player.s)));
+      row.append(element("span", "", player.a === self ? (live && player.n ? `${player.n} (${text.you})` : text.you) : player.n), element("span", "", String(player.s)));
       return row;
     }),
   );
@@ -502,10 +595,19 @@ function renderScores() {
 function renderTools() {
   const tools = el("tools");
   if (tools.hidden) return;
+  if (tools.children.length) {
+    Array.from(tools.children).forEach((node, index) => {
+      if (index < PALETTE + SIZES.length) {
+        node.setAttribute("aria-pressed", String(index < PALETTE ? tool.colour === index : tool.size === index - PALETTE));
+      }
+    });
+    return;
+  }
   const swatches = Array.from({ length: PALETTE }, (_, index) => {
     const swatch = element("button", "swatch");
     swatch.type = "button";
-    swatch.setAttribute("aria-label", text.colour(index + 1));
+    swatch.setAttribute("aria-label", text.colour(index));
+    swatch.title = text.colour(index);
     swatch.setAttribute("aria-pressed", tool.colour === index ? "true" : "false");
     swatch.style = `--swatch: var(--pen-${index})`;
     swatch.addEventListener("click", () => {
@@ -538,8 +640,8 @@ function renderTools() {
 
 function joinGame() {
   if (!canWrite) return;
-  joinSentAt = Date.now();
-  send(createJoin(selfName));
+  if (send(createJoin(selfName))) joinSentAt = Date.now();
+  scheduleRender();
 }
 
 function hostAct(action) {
@@ -558,7 +660,7 @@ function submitGuess() {
   const game = state.game;
   const input = el("guess");
   const value = stringOrEmpty(input.value).trim();
-  if (!canWrite || !game || game.phase !== "draw" || !value) return;
+  if (!canWrite || !game || game.timeUp || game.phase !== "draw" || !value) return;
   if (send(createGuess(game.round, value))) input.value = "";
 }
 
@@ -623,7 +725,7 @@ function onGuess(update) {
 
 // Drawing ----------------------------------------------------------------------------
 
-function themeColour(index) {
+function inkColour(index) {
   const value = globalThis.getComputedStyle?.(document.documentElement)?.getPropertyValue(`--pen-${index}`);
   return String(value || "").trim() || "currentColor";
 }
@@ -633,7 +735,7 @@ function paintCanvas() {
   context.clearRect(0, 0, GRID, GRID);
   for (const stroke of strokesOf(canvas)) {
     context.save();
-    context.strokeStyle = themeColour(stroke.c);
+    context.strokeStyle = inkColour(stroke.c);
     context.fillStyle = context.strokeStyle;
     context.lineWidth = SIZES[stroke.w] ?? SIZES[1];
     context.lineCap = "round";
@@ -661,7 +763,7 @@ function pointOf(event) {
 
 function iAmDrawing() {
   const game = state.game;
-  return Boolean(canWrite && game && game.phase === "draw" && game.drawer === self);
+  return Boolean(canWrite && game && game.phase === "draw" && !game.timeUp && game.drawer === self);
 }
 
 function emit(frame) {
@@ -679,11 +781,15 @@ surface.addEventListener("pointerdown", (event) => {
   if (!iAmDrawing() || drawing) return;
   event.preventDefault?.();
   surface.setPointerCapture?.(event.pointerId);
+  beginStroke(pointOf(event));
+});
+
+function beginStroke(point) {
   strokeCounter += 1;
-  drawing = { i: `${nonce}${strokeCounter.toString(36)}`, c: tool.colour, w: tool.size, p: pointOf(event), sent: 0 };
+  drawing = { i: `${nonce}${strokeCounter.toString(36)}`, c: tool.colour, w: tool.size, p: point, sent: 0 };
   canvas.strokes.set(drawing.i, drawing);
   paintCanvas();
-});
+}
 
 surface.addEventListener("pointermove", (event) => {
   if (!drawing) return;
@@ -712,6 +818,42 @@ function endStroke() {
 }
 surface.addEventListener("pointerup", endStroke);
 surface.addEventListener("pointercancel", endStroke);
+
+// Keep the keyboard cursor out of the drawing and the shared strokes.
+const cursor = document.createElement("span");
+cursor.hidden = true;
+document.getElementById("paper").append(cursor);
+let x = GRID / 2;
+let y = GRID / 2;
+function showCursor() {
+  cursor.hidden = !iAmDrawing();
+  cursor.className = drawing ? "cursor down" : "cursor";
+  cursor.style = `left: ${100 * x / GRID}%; top: ${100 * y / GRID}%`;
+}
+surface.setAttribute("aria-label", text.keys);
+surface.addEventListener("focus", showCursor);
+surface.addEventListener("blur", () => {
+  cursor.hidden = true;
+  endStroke();
+});
+surface.addEventListener("keydown", (event) => {
+  if (!iAmDrawing()) return;
+  const step = event.shiftKey ? 40 : 10;
+  const delta = { ArrowUp: [0, -step], ArrowDown: [0, step], ArrowLeft: [-step, 0], ArrowRight: [step, 0] }[event.key];
+  if (event.key === " " || event.key === "Enter") {
+    if (!event.repeat) drawing ? endStroke() : beginStroke([x, y]);
+  } else if (delta) {
+    x = Math.max(0, Math.min(GRID, x + delta[0]));
+    y = Math.max(0, Math.min(GRID, y + delta[1]));
+    if (drawing) {
+      drawing.p.push(x, y);
+      if (drawing.p.length >= 4000) endStroke();
+      paintCanvas();
+    }
+  } else return;
+  event.preventDefault();
+  showCursor();
+});
 
 function clearDrawing() {
   if (!iAmDrawing()) return;
@@ -779,11 +921,13 @@ if (typeof host.joinRealtimeChannel === "function") {
       applyFrame(canvas, frame);
       paintCanvas();
     });
-    channel.joined?.catch(() => {
+    channel.joined?.catch((error) => {
+      refusal = (error?.reason === "busy" ? text.busy : error?.reason === "full" ? text.full : text.unavailable);
       liveOff = true;
       scheduleRender();
     });
-  } catch (_) {
+  } catch (error) {
+    refusal = (error?.reason === "busy" ? text.busy : error?.reason === "full" ? text.full : text.unavailable);
     channel = null;
     liveOff = true;
   }
@@ -810,8 +954,7 @@ if (live) {
     if (iAmDrawing()) for (const frame of snapshotFrames(canvas)) emit(frame);
   }, 3000);
   snapshots?.unref?.();
-  globalThis.MutationObserver &&
-    new MutationObserver(scheduleRender).observe(document.documentElement, { attributes: true, attributeFilter: ["style", "class"] });
+
 }
 
 render();
