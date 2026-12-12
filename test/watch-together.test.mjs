@@ -2,6 +2,9 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { fingerprint } from "../yapps/watch-together/fingerprint.js";
 
 import {
   ClockOffsets,
@@ -240,4 +243,35 @@ test("hostile frames and updates never throw and never move the player", async (
   }
   assert.equal(device.player.paused, true);
   assert.equal(device.player.currentTime, 0);
+});
+
+test("streamed fingerprints match 0.0.2 across padding and chunk boundaries", async () => {
+  for (const size of [0, 1, 55, 56, 63, 64, 65, 262145]) {
+    const bytes = Buffer.alloc(size, 42);
+    assert.equal(await fingerprint(new Blob([bytes])), createHash("sha256").update(bytes).digest("hex"));
+  }
+  const clip = readFileSync(new URL("../yapps/watch-together/clip.wav", import.meta.url));
+  const source = readFileSync(new URL("../yapps/watch-together/app.js", import.meta.url), "utf8");
+  assert.ok(source.includes(await fingerprint(new Blob([clip]))));
+  assert.ok(source.includes(`bytes: ${clip.length}`));
+});
+
+test("a multi-gigabyte file reads only three bounded samples from disk", async () => {
+  const sample = 4 * 1024 * 1024;
+  const size = 5_000_000_001;
+  const starts = [0, Math.floor((size - sample) / 2), size - sample];
+  const expected = createHash("sha256").update(String(size));
+  starts.forEach((_, i) => expected.update(Buffer.alloc(sample, i)));
+  let read = 0;
+  const actual = await fingerprint({
+    size,
+    slice(start, end) {
+      const index = starts.findIndex((offset) => start >= offset && end <= offset + sample);
+      assert.ok(index >= 0 && end - start <= 256 * 1024);
+      read += end - start;
+      return new Blob([Buffer.alloc(end - start, index)]);
+    },
+  });
+  assert.equal(read, 3 * sample);
+  assert.equal(actual, expected.digest("hex"));
 });

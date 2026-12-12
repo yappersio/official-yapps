@@ -12,10 +12,8 @@
   --accent: var(--yp-accent, #6a2a8f);
   --accent-text: var(--yp-on-accent, #ffffff);
   --video-bg: #000;
-  --warning-bg: #fff1d6;
-  --warning-text: var(--yp-warning, #6b4300);
   --focus: var(--yp-focus, #1565c0);
-  --preview-bg: #ece3f4;
+  --preview-bg: var(--surface);
   --radius: var(--yp-radius-panel, 14px);
 }
 
@@ -28,10 +26,8 @@
     --line: var(--yp-border, #34424f);
     --accent: var(--yp-accent, #d2a8f0);
     --accent-text: var(--yp-on-accent, #1a0d24);
-    --warning-bg: #3a2a08;
-    --warning-text: var(--yp-warning, #ffd98a);
     --focus: var(--yp-focus, #82b1ff);
-    --preview-bg: #2a1e36;
+    --preview-bg: var(--surface);
   }
 }
 
@@ -51,7 +47,7 @@ body {
   font-family: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 16px;
   line-height: 1.45;
-  padding: 16px;
+  padding: clamp(12px, 3vw, 24px);
 }
 
 .app {
@@ -80,13 +76,6 @@ body {
   padding: 10px 12px;
 }
 
-.warning {
-  background: var(--warning-bg);
-  color: var(--warning-text);
-  border-radius: var(--radius);
-  margin: 0;
-  padding: 10px 12px;
-}
 
 .video {
   width: 100%;
@@ -153,3 +142,20 @@ input:focus-visible {
   margin: 0;
   min-height: 1.45em;
 }
+
+#controls { display: grid; gap: 12px; }
+#shared { white-space: pre-line; line-height: 1.65; }
+.status { background: var(--surface); border: 1px solid var(--line); padding: 12px; border-radius: var(--radius); }
+#shared { font-size: 0.9rem; }
+.row button { flex: 1 1 auto; }
+.controls button { flex: 1 1 5rem; padding-inline: 6px; }
+#shared { max-height: 10rem; overflow-y: auto; }
+#shared:focus-visible { outline: 3px solid var(--focus); }
+.field input { min-height: 40px; margin: 0; }
+
+.app { overflow-wrap: anywhere; }
+.status { white-space: pre-line; line-height: 1.5; font-size: 0.95rem; font-weight: 400; }
+.status::first-line { font-weight: 650; }
+button { min-width: 40px; min-height: 40px; font-weight: 600; }
+button:enabled:hover { border-color: var(--accent); }
+[hidden] { display: none !important; }

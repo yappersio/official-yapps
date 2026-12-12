@@ -2,6 +2,12 @@
 
 # Watch together changelog
 
+## Unreleased
+
+### en
+
+Stream local files with bounded fingerprinting. Show loading, playback, live sync and file comparisons without interrupting a session when joining.
+
 ## 1.0.0
 
 ### en
