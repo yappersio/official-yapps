@@ -1,10 +1,7 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// Every official Yapp sits in the app's theme system: it opts in with
-// `[yappers] theme = "app"` and takes every colour, font and radius from the
-// `--yp-*` properties. A literal colour, radius or font may appear only as the
-// fallback argument of `var(--yp-*, fallback)` (what a standard host shows), so
-// the square looks (radius 0) and the rounded ones all stay native.
+// Host colors style the chrome. Content with a shared meaning (e.g. a
+// pen index) uses a fixed palette in :root, even under a monochrome theme.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
@@ -111,7 +108,7 @@ for (const app of apps) {
     assert.match(manifest, /^theme\s*=\s*"app"\s*$/m);
   });
 
-  test(`${app}: CSS takes colours, radii and fonts from --yp-* only`, () => {
+  test(`${app}: CSS keeps palettes in variables and respects host typography and radii`, () => {
     const path = `${root}${app}/style.css`;
     assert.ok(existsSync(path));
     assert.deepEqual(themeViolations(readFileSync(path, "utf8")), []);
@@ -127,3 +124,27 @@ for (const app of apps) {
     }
   });
 }
+
+test("content colors never resolve through the host theme or change in dark mode", () => {
+  const pens = (count) => ["paper", ...Array.from({ length: count }, (_, i) => `pen-${i}`)];
+  for (const [app, palette] of Object.entries({
+    whiteboard: pens(8),
+    guess: pens(6),
+    chess: ["light-square", "dark-square", "white-piece", "black-piece"],
+    tictactoe: ["tile", "grid", "x", "o"],
+    "xox-arena": ["tile", "grid", "x", "o"],
+    dice: ["face", "number"],
+    poll: ["track", "fill"],
+    when: ["heat-high", "heat-low", "heat-ink"],
+  })) {
+    const css = readFileSync(`${root}${app}/style.css`, "utf8");
+    const colors = palette.map((name) => {
+      const declarations = [...css.matchAll(new RegExp(`--${name}: *([^;]+);`, "g"))];
+      assert.equal(declarations.length, 1, `${app} --${name}`);
+      const color = declarations[0][1].toLowerCase();
+      assert.match(color, /^#[0-9a-f]{3}(?:[0-9a-f]{3})?$/);
+      return color;
+    });
+    assert.equal(new Set(colors).size, colors.length, app);
+  }
+});
