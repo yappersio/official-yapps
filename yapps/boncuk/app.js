@@ -7,6 +7,7 @@
 // ledger update counts, so nobody else can mint beads.
 
 import {
+  CLAIM_COOLDOWN_MS,
   createClaim,
   initialState,
   isRevision,
@@ -27,6 +28,10 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    cool: (n) => `Next claim in ${n} s`,
+    syncing: "Syncing the ledger…",
+    you: "You",
+    hostLabel: "Host",
     title: "Boncuk",
     subtitle: "Claim a bead. Whoever sent the game keeps the ledger.",
     claim: "Claim a bead",
@@ -46,6 +51,10 @@ const COPY = {
     top: "Top balances",
   },
   tr: {
+    cool: (n) => `${n} sn sonra tekrar al`,
+    syncing: "Defter eşitleniyor…",
+    you: "Sen",
+    hostLabel: "Ev sahibi",
     title: "Boncuk",
     subtitle: "Bir boncuk al. Oyunu gönderen defteri tutar.",
     claim: "Boncuk al",
@@ -65,6 +74,10 @@ const COPY = {
     top: "En yüksek bakiyeler",
   },
   de: {
+    cool: (n) => `Nächste Perle in ${n} s`,
+    syncing: "Kontostände werden abgeglichen…",
+    you: "Du",
+    hostLabel: "Gastgeber",
     title: "Boncuk",
     subtitle: "Hol dir eine Perle. Wer das Spiel gesendet hat, führt das Konto.",
     claim: "Perle holen",
@@ -84,6 +97,10 @@ const COPY = {
     top: "Höchste Stände",
   },
   es: {
+    cool: (n) => `Siguiente cuenta en ${n} s`,
+    syncing: "Sincronizando el registro…",
+    you: "Tú",
+    hostLabel: "Anfitrión",
     title: "Boncuk",
     subtitle: "Consigue una cuenta. Quien envió el juego lleva el registro.",
     claim: "Conseguir una cuenta",
@@ -103,6 +120,10 @@ const COPY = {
     top: "Saldos más altos",
   },
   fr: {
+    cool: (n) => `Prochaine perle dans ${n} s`,
+    syncing: "Synchronisation du registre…",
+    you: "Toi",
+    hostLabel: "Hôte",
     title: "Boncuk",
     subtitle: "Prends une perle. Qui a envoyé le jeu tient le registre.",
     claim: "Prendre une perle",
@@ -122,6 +143,10 @@ const COPY = {
     top: "Meilleurs soldes",
   },
   "pt-BR": {
+    cool: (n) => `Próxima conta em ${n} s`,
+    syncing: "Sincronizando o registro…",
+    you: "Você",
+    hostLabel: "Anfitrião",
     title: "Boncuk",
     subtitle: "Pegue uma conta. Quem enviou o jogo cuida do registro.",
     claim: "Pegar uma conta",
@@ -177,6 +202,9 @@ let ledgerAt = 0;
 let replayed = false;
 let pendingSince = null;
 let botMode = false;
+let asking = false;
+let failed = false;
+let cooldownTimer = null;
 if (!live) seedPreview();
 
 const title = document.getElementById("title");
@@ -221,30 +249,42 @@ function hostAway() {
 
 function render() {
   const rows = topBalances(state).map((row) =>
-    element("li", "row", `${row.addr.slice(0, 8)} · ${row.count}`)
+    element("li", "row", `${row.addr === identity.addr ? text.you : live ? row.addr.slice(0, 8) : row.addr.slice(8)} · ${row.count}`)
   );
   ledger.replaceChildren(...rows);
   ledger.hidden = rows.length === 0;
-  last.textContent = state.last
+  const heading = document.getElementById("top");
+  heading.textContent = text.top;
+  heading.hidden = ledger.hidden;
+  const latest = state.last
     ? text.last(state.last.name || state.last.addr.slice(0, 8), state.last.amount)
     : "";
+  if (last.textContent !== latest) last.textContent = latest;
   last.hidden = !state.last;
 
-  if (!canWrite) {
-    status.textContent = text.readOnly;
-  } else if (hostAway()) {
-    status.textContent = text.away(deployerName);
-  } else if (!state.ready) {
-    status.textContent = text.hosting;
-  } else {
-    status.textContent = text.total(state.total);
-    if (hosting) status.textContent += ` ${text.hosting}`;
+  const seconds = botMode || !state.localClaim ? 0 :
+    Math.max(0, Math.ceil((state.localClaim + CLAIM_COOLDOWN_MS - Date.now()) / 1000));
+  clearTimeout(cooldownTimer);
+  if (seconds) {
+    cooldownTimer = setTimeout(scheduleRender, 1000);
+    cooldownTimer?.unref?.();
   }
-  claim.disabled = !canWrite || !state.ready;
-  show.disabled = !canWrite || !state.ready;
+  const message = [
+    state.ready && text.total(state.total),
+    hosting ? text.hosting : `${text.hostLabel} · ${deployerName}`,
+    !canWrite && text.readOnly,
+    failed && text.sendFailed,
+    hostAway() ? text.away(deployerName) : !state.ready ? text.syncing : pendingSince && text.claimed,
+    asking && text.showing,
+    seconds > 0 && text.cool(seconds),
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
+  claim.disabled = !canWrite || !state.ready || seconds > 0;
+  show.disabled = !canWrite || !state.ready || asking;
 
   if (state.balance !== null) {
-    privateLine.textContent = text.balance(state.balance);
+    const balance = text.balance(state.balance);
+    if (privateLine.textContent !== balance) privateLine.textContent = balance;
     privateLine.hidden = false;
   } else if (state.balanceError) {
     privateLine.textContent = text.unavailable(state.balanceError);
@@ -259,7 +299,8 @@ function send(payload, summary) {
     host.sendUpdate(payload, summary);
     return true;
   } catch (_) {
-    status.textContent = text.sendFailed;
+    failed = true;
+    render();
     return false;
   }
 }
@@ -273,36 +314,38 @@ function publish() {
 }
 
 claim.addEventListener("click", () => {
-  if (!canWrite || !state.ready) return;
+  if (claim.disabled) return;
+  failed = false;
   if (send(createClaim(identity.name), `${identity.name || text.title} · ${text.title}`)) {
     state = markClaimed(state);
-    if (!hosting && pendingSince === null) {
+    if (pendingSince === null) {
       pendingSince = Date.now();
       const timer = setTimeout(scheduleRender, AWAY_AFTER_MS + 50);
       timer?.unref?.();
     }
-    status.textContent = text.claimed;
+    render();
   }
 });
 
-show.addEventListener("click", () => {
-  if (!canWrite) return;
+show.addEventListener("click", async () => {
+  if (show.disabled) return;
   // A person keeps a public ledger: the balance is in it. A bot answers privately.
   if (!botMode || !host.host || typeof host.host.call !== "function") {
     state = withBalance(state, publicBalance(state, identity.addr));
     render();
     return;
   }
-  status.textContent = text.showing;
-  Promise.resolve(host.host.call("balance", {}))
-    .then((value) => {
-      state = withBalance(state, value);
-      render();
-    })
-    .catch((error) => {
-      state = withBalanceError(state, error?.code || "internal");
-      render();
-    });
+  asking = true;
+  render();
+  try {
+    const value = await host.host.call("balance", {});
+    state = withBalance(state, value);
+  } catch (error) {
+    state = withBalanceError(state, error?.code || "internal");
+  } finally {
+    asking = false;
+    render();
+  }
 });
 
 let pendingFrame = null;
@@ -331,6 +374,7 @@ host.setUpdateListener(
       if (hosting) keeper = keeperAbsorb(keeper, payload);
     }
     state = reduce(state, update, deployer);
+    if (!botMode && state.balance !== null) state = withBalance(state, publicBalance(state, identity.addr));
     if (hosting) {
       keeper = keeperClaim(keeper, payload, sender, serialOf(update), Date.now(), stringOrEmpty(payload?.name));
       noteReplay(update);
