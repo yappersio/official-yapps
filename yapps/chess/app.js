@@ -40,6 +40,9 @@ const PIECES = {
 
 const COPY = {
   en: {
+    unconfirmed: "No reply from the referee. Check the board and try again.",
+    refLabel: "Referee",
+    illegal: "That move is unavailable. Choose a highlighted square.",
     title: "Chess",
     subtitle: "Two players, one board. Everyone else watches.",
     you: "You",
@@ -89,6 +92,9 @@ const COPY = {
     round: (n) => `Game ${n}`,
   },
   tr: {
+    unconfirmed: "Hakem yanıt vermedi. Tahtayı kontrol edip tekrar dene.",
+    refLabel: "Hakem",
+    illegal: "Bu hamle yapılamaz. Vurgulanan bir kare seç.",
     title: "Satranç",
     subtitle: "İki oyuncu, tek tahta. Herkes izler.",
     you: "Sen",
@@ -138,6 +144,9 @@ const COPY = {
     round: (n) => `${n}. oyun`,
   },
   de: {
+    unconfirmed: "Keine Antwort vom Schiedsrichter. Prüfe das Brett und versuche es erneut.",
+    refLabel: "Schiedsrichter",
+    illegal: "Dieser Zug ist nicht möglich. Wähle ein markiertes Feld.",
     title: "Schach",
     subtitle: "Zwei Spieler, ein Brett. Alle anderen schauen zu.",
     you: "Du",
@@ -187,6 +196,9 @@ const COPY = {
     round: (n) => `Partie ${n}`,
   },
   es: {
+    unconfirmed: "El árbitro no respondió. Revisa el tablero e inténtalo de nuevo.",
+    refLabel: "Árbitro",
+    illegal: "Ese movimiento no es válido. Elige una casilla resaltada.",
     title: "Ajedrez",
     subtitle: "Dos jugadores, un tablero. Los demás miran.",
     you: "Tú",
@@ -236,6 +248,9 @@ const COPY = {
     round: (n) => `Partida ${n}`,
   },
   fr: {
+    unconfirmed: "L’arbitre ne répond pas. Vérifie le plateau et réessaie.",
+    refLabel: "Arbitre",
+    illegal: "Ce coup est impossible. Choisis une case en surbrillance.",
     title: "Échecs",
     subtitle: "Deux joueurs, un échiquier. Les autres regardent.",
     you: "Toi",
@@ -285,6 +300,9 @@ const COPY = {
     round: (n) => `Partie ${n}`,
   },
   "pt-BR": {
+    unconfirmed: "O árbitro não respondeu. Confira o tabuleiro e tente de novo.",
+    refLabel: "Árbitro",
+    illegal: "Esse lance é inválido. Escolha uma casa destacada.",
     title: "Xadrez",
     subtitle: "Dois jogadores, um tabuleiro. Os outros assistem.",
     you: "Você",
@@ -412,6 +430,8 @@ let focusSquare = 12; // e2
 let pendingPromotion = null;
 let resignArmed = false;
 let joinSent = false;
+let notice = "";
+let pendingMove = null;
 let flipped = null;
 let game = derive(state);
 
@@ -451,7 +471,7 @@ function colorName(color) {
 function playerName(player) {
   if (!player) return null;
   if (player.addr === identity.addr) return text.you;
-  return displayName(player.name, player.addr);
+  return live ? displayName(player.name, player.addr) : player.name;
 }
 
 function legalFrom(square) {
@@ -465,7 +485,8 @@ function myTurn() {
 function activate(square) {
   if (pendingPromotion) return;
   focusSquare = square;
-  if (!myTurn()) {
+  notice = "";
+  if (!myTurn() || pendingMove) {
     selected = null;
     render();
     return;
@@ -486,6 +507,11 @@ function activate(square) {
       render();
       return;
     }
+  }
+  if (selected !== null && square !== selected && (!piece || colorOf(piece) !== game.turn || !legalFrom(square).length)) {
+    notice = text.illegal;
+    render();
+    return;
   }
   selected = piece && colorOf(piece) === game.turn && legalFrom(square).length > 0 && selected !== square
     ? square
@@ -519,6 +545,7 @@ function onSquareKey(square, event) {
   const deltas = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
   if (event.key === "Escape") {
     selected = null;
+    notice = "";
     render();
     return;
   }
@@ -543,8 +570,7 @@ function onSquareKey(square, event) {
 function seatLine(color) {
   const player = game.seats[color];
   const name = playerName(player) ?? text.open;
-  const turn = game.active && game.turn === color ? " ●" : "";
-  return `${colorName(color)}: ${name}${turn}`;
+  return `${colorName(color)}: ${name}`;
 }
 
 function resultText(result) {
@@ -568,16 +594,17 @@ function resultText(result) {
 
 function statusText() {
   const mine = seatOf(game, identity.addr);
-  if (!canWrite && live) return text.readOnly;
+  if (pendingPromotion) return text.promote;
+  if (pendingMove) return text.waitingReferee;
   if (game.result) return resultText(game.result);
   if (game.mode === "referee" && !game.ready) return text.waitingReferee;
   if (!game.seats.w || !game.seats.b) {
-    if (mine) return text.waitingOpponent;
+    if (mine || !canWrite) return text.waitingOpponent;
     if (joinSent) return text.joinSent;
     return game.started ? text.watching : text.pickSide;
   }
   const check = game.check ? text.check : "";
-  if (!mine) return text.toMove(colorName(game.turn)) + check;
+  if (!mine || !canWrite) return text.toMove(colorName(game.turn)) + check;
   if (game.turn === mine) {
     const offer = game.offers[mine === "w" ? "b" : "w"] ? ` ${text.opponentOffers}` : "";
     return text.yourMove(colorName(mine)) + check + offer;
@@ -594,9 +621,21 @@ function render() {
     resignArmed = false;
   }
   const mine = seatOf(game, identity.addr);
-  if (mine) joinSent = false;
+  if (mine || (game.seats.w && game.seats.b)) joinSent = false;
+  if (!myTurn() && notice === text.illegal) notice = "";
 
-  status.textContent = statusText();
+  if (pendingMove && (game.moves.length !== pendingMove.ply || game.result || game.round !== pendingMove.round)) {
+    pendingMove = null;
+  }
+  const role = mine ? `${text.you} · ${colorName(mine)}` : game.seats.w && game.seats.b ? text.watching : "";
+  const refereeName = game.mode === "referee" && (host.yappers?.deployerName || referee);
+  const message = [
+    notice, statusText(), !canWrite && text.readOnly, role,
+    game.result && mine && canWrite && (hasVoted(game, identity.addr) ? text.rematchVoted : text.rematch),
+    resignArmed && text.resignConfirm,
+    refereeName && `${text.refLabel} · ${refereeName}`,
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
 
   // Board orientation: Black at the bottom for the Black player.
   const flip = orientation();
@@ -620,7 +659,7 @@ function render() {
   const king = game.check
     ? game.position.board.indexOf(game.turn === "w" ? "K" : "k")
     : -1;
-  const interactive = myTurn();
+  const interactive = myTurn() && !pendingMove;
   for (let square = 0; square < 64; square += 1) {
     const button = squares[square];
     const piece = game.position.board[square];
@@ -717,8 +756,18 @@ function send(operation) {
   try {
     host.sendUpdate(operation, `${identity.name} · ${text.title}`);
   } catch (_) {
-    status.textContent = text.sendFailed;
+    notice = text.sendFailed;
     return false;
+  }
+  notice = "";
+  if (!operation.op && operation.kind === "move") {
+    pendingMove = operation;
+    setTimeout(() => {
+      if (pendingMove !== operation) return;
+      pendingMove = null;
+      notice = text.unconfirmed;
+      render();
+    }, 4000)?.unref?.();
   }
   // Peer-to-peer operations apply at once; the host's echo later brings the
   // verified sequence. A referee request waits for the bot's board.
@@ -731,7 +780,15 @@ function send(operation) {
 function sit(color) {
   const operation = createSit(game, state, color, identity);
   if (!operation) return;
-  if (send(operation) && !operation.op) joinSent = true;
+  if (send(operation) && !operation.op) {
+    joinSent = true;
+    setTimeout(() => {
+      if (!joinSent) return;
+      joinSent = false;
+      notice = text.unconfirmed;
+      render();
+    }, 6000)?.unref?.();
+  }
   render();
 }
 
@@ -785,6 +842,7 @@ function scheduleRender() {
 const checkpoints = createCheckpointer(host, (own) => checkpointEntries(own, state));
 host.setUpdateListener(
   checkpoints.listen((update) => {
+    if (notice === text.unconfirmed && update.yappers?.sender?.addr === referee) notice = "";
     state = reduce(state, update, referee);
     scheduleRender();
   }),

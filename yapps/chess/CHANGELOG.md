@@ -2,6 +2,12 @@
 
 # Chess changelog
 
+## Unreleased
+
+### en
+
+Made the board and move highlights independent of the theme. Added seat, referee, invalid move and rematch feedback.
+
 ## 1.0.0
 
 ### en
