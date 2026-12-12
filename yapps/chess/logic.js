@@ -547,6 +547,7 @@ export function initialState() {
     rounds: {},
     base: null,
     referee: null,
+    boards: new Map(),
   };
 }
 
@@ -610,6 +611,11 @@ export function reduce(state, update, referee = null) {
   if (payload.kind === "board") {
     if (!referee || !sender.verified || sender.addr !== referee) return state;
     const board = refereeBoard(payload, sender.sequence ?? 0);
+    const prior = state.boards.get(board.round);
+    if (!prior || board.sequence > prior.sequence ||
+        (board.sequence === prior.sequence && board.key > prior.key)) {
+      state.boards.set(board.round, board);
+    }
     const current = state.referee;
     if (
       !current ||
@@ -713,7 +719,12 @@ export function exportState(state) {
       for (const node of Object.values(bucket[shelf])) nodes.push(stripNode(node));
     }
   }
-  const players = playersOf(state);
+  // A carry stores players in even-round order, including replacement lineups.
+  const players = game.round % 2 ? { a: game.seats.b, b: game.seats.w } : { a: game.seats.w, b: game.seats.b };
+  for (const seat of Object.values(game.nextSeats ?? {})) {
+    const claim = state.sits[seat?.sit];
+    if (claim) nodes.push({ ...stripNode(claim), color: claim.color, seen: claim.seen });
+  }
   return {
     v: VERSION,
     kind: "carry",
@@ -734,7 +745,10 @@ function loadCarry(state, carried, referee) {
     if (!referee) return state;
     try {
       const payload = JSON.parse(carried.referee);
-      if (payload && payload.kind === "board") state.referee = refereeBoard(payload, 0);
+      if (payload && payload.kind === "board") {
+        state.referee = refereeBoard(payload, 0);
+        state.boards.set(state.referee.round, state.referee);
+      }
     } catch (_) {}
     return state;
   }
@@ -759,7 +773,11 @@ function loadCarry(state, carried, referee) {
       provisional: false,
       round: state.base.round,
     };
-    if (raw.kind === "move") {
+    if (raw.kind === "sit") {
+      if (!ownOp(op, by) || !["w", "b"].includes(raw.color) || !Array.isArray(raw.seen)) continue;
+      node.color = raw.color;
+      node.seen = raw.seen.filter(opId).slice(0, 32);
+    } else if (raw.kind === "move") {
       if (!validUci(raw.uci)) continue;
       node.uci = raw.uci;
       node.prev = opId(raw.prev);
@@ -798,41 +816,26 @@ function claimWinner(claims) {
 
 const asPlayer = (sit) => (sit ? { addr: sit.by, name: sit.byName, sit: sit.op } : null);
 
-// The players of round 0's orientation (`a` plays White in even rounds). The
-// first move pins them: it names the two seat claims its author played with,
-// so a claim that arrives later is a spectator.
-function playersOf(state) {
-  if (state.base?.players) {
-    return { a: state.base.players.a, b: state.base.players.b, root: null };
-  }
-  const sits = state.sits;
-  const roots = (state.base ? [] : Object.values(state.rounds[0]?.moves ?? {})).filter((move) => {
+// The first move pins the claims it names, even if a concurrent join arrives
+// later. Only claims belonging to this particular opening are eligible.
+function lineup(state, round, claims) {
+  const sits = new Map(claims.map((claim) => [claim.op, claim]));
+  const roots = Object.values(state.rounds[round]?.moves ?? {}).filter((move) => {
     if (move.prev !== null || move.roster.length !== 2 || !START_UCI.has(move.uci)) return false;
-    const white = sits[move.roster[0]];
-    const black = sits[move.roster[1]];
-    return (
-      white?.color === "w" &&
-      black?.color === "b" &&
-      white.by !== black.by &&
-      move.by === white.by
-    );
+    const white = sits.get(move.roster[0]);
+    const black = sits.get(move.roster[1]);
+    return white?.color === "w" && black?.color === "b" &&
+      white.by !== black.by && move.by === white.by;
   });
-  const all = Object.values(sits);
-  const white = claimWinner(all.filter((sit) => sit.color === "w"));
-  if (roots.length > 0) {
-    // Concurrent claimants may both open; the claim winner's opening counts.
-    const eligible = roots.filter((move) => move.by === white?.by);
-    const root = (eligible.length > 0 ? eligible : roots).sort(compareNode)[0];
-    return {
-      a: asPlayer(sits[root.roster[0]]),
-      b: asPlayer(sits[root.roster[1]]),
-      root,
-    };
-  }
-  const black = claimWinner(
-    all.filter((sit) => sit.color === "b" && sit.by !== white?.by),
-  );
-  return { a: asPlayer(white), b: asPlayer(black), root: null };
+  let white = claimWinner(claims.filter((sit) => sit.color === "w"));
+  const eligible = roots.filter((move) => move.by === white?.by);
+  const root = (eligible.length ? eligible : roots).sort(compareNode)[0] ?? null;
+  if (root) white = sits.get(root.roster[0]);
+  const black = root ? sits.get(root.roster[1]) :
+    claimWinner(claims.filter((sit) => sit.color === "b" && sit.by !== white?.by));
+  const w = asPlayer(white);
+  const b = asPlayer(black);
+  return round % 2 ? { a: b, b: w, root } : { a: w, b, root };
 }
 
 function seatsFor(players, round) {
@@ -856,7 +859,7 @@ function playRound(state, round, players) {
   const seats = seatsFor(players, round);
   const bucket = state.rounds[round];
   if (!seats.w || !seats.b || !bucket) return emptyRound(round, seats);
-  const key = `${bucket.rev}|${seats.w.addr}|${seats.b.addr}|${players.root?.op ?? ""}`;
+  const key = JSON.stringify([bucket.rev, seats, players.root?.op]);
   const cached = roundCache.get(bucket);
   if (cached && cached.key === key) return cached.value;
 
@@ -867,7 +870,7 @@ function playRound(state, round, players) {
     children.get(move.prev).push(move);
   }
   for (const list of children.values()) list.sort(compareNode);
-  const pinnedRoot = round === 0 && !state.base ? players.root : null;
+  const pinnedRoot = players.root;
   let game = newGame();
   const chain = [];
   const plyOf = new Map([[null, 0]]);
@@ -1025,29 +1028,64 @@ function endedElsewhere(state, round, voters) {
   return votes.length >= 2 && votes.every((vote) => vote.end && !state.ops[vote.end]);
 }
 
-export function derive(state) {
-  if (state.referee) return deriveReferee(state.referee);
-  const players = playersOf(state);
-  let round = state.base?.round ?? 0;
-  let played;
-  for (;;) {
-    played = playRound(state, round, players);
-    // Both players' rematch votes move the game on once the round has a result. A checkpoint
-    // (`checkpoint.js`) releases the moves of rounds that are over and keeps only the votes, so
-    // when every vote names the operation that ended the round (`end`) and this device does not
-    // hold one of them, the votes stand for the result.
-    if (round >= MAX_ROUND || played.votes.length < 2) break;
-    if (!played.result && !endedElsewhere(state, round, played.votes)) break;
-    round += 1;
-  }
-  return view("p2p", round, played.seats, played.game, played.result, {
+function peerView(played, started) {
+  return view("p2p", played.round, played.seats, played.game, played.result, {
     ready: true,
     offers: played.offers,
     votes: played.votes,
     head: played.head,
     end: played.end,
-    started: Boolean(players.root) || Boolean(state.base) || round > 0,
+    started,
   });
+}
+
+// A post-game sit names the terminal operation first in seen. Group once so
+// replays are independent of arrival order and never scan all seats per round.
+// An unreceived reference must not be treated as an opening seat.
+function claimsByEnd(state) {
+  const groups = new Map([[null, []]]);
+  for (const sit of Object.values(state.sits)) {
+    const first = sit.seen[0];
+    const end = !first || Object.hasOwn(state.sits, first) ? null : first;
+    if (!groups.has(end)) groups.set(end, []);
+    groups.get(end).push(sit);
+  }
+  return groups;
+}
+
+export function derive(state, archive = null) {
+  if (state.referee) {
+    if (archive) {
+      for (const board of state.boards.values()) {
+        if (board.round < state.referee.round) archive.set(board.round, deriveReferee(board));
+      }
+    }
+    return deriveReferee(state.referee);
+  }
+  const groups = claimsByEnd(state);
+  let round = state.base?.round ?? 0;
+  let players = state.base?.players ?? lineup(state, round, groups.get(null));
+  for (;;) {
+    const played = playRound(state, round, players);
+    const started = Boolean(players.root || state.base || round);
+    const claims = played.end && groups.get(played.end);
+    const next = claims ? lineup(state, round + 1, claims) : null;
+    const seated = next?.a && next?.b;
+    // Preserve two-vote, color-swapped rematches and old checkpoints where
+    // only those votes remain. A fresh opening pins a replacement roster.
+    const rematch = played.votes.length === 2 &&
+      (played.result || endedElsewhere(state, round, played.votes));
+    if (round >= MAX_ROUND || (!seated && !rematch)) {
+      const game = peerView(played, started);
+      if (played.result && round < MAX_ROUND) {
+        game.nextSeats = next ? seatsFor(next, round + 1) : { w: null, b: null };
+      }
+      return game;
+    }
+    if (archive && played.result) archive.set(round, peerView(played, started));
+    players = seated && (!rematch || next.root) ? next : { ...players, root: null };
+    round += 1;
+  }
 }
 
 export function seatOf(game, addr) {
@@ -1076,16 +1114,20 @@ function stamp(kind, identity, now, fields) {
 
 export function createSit(game, state, color, identity, now = Date.now()) {
   if (color !== "w" && color !== "b") return null;
-  if (game.seats[color] || seatOf(game, identity.addr)) return null;
   if (game.mode === "referee") {
-    if (game.started) return null;
+    if (!game.result && (game.seats[color] || seatOf(game, identity.addr) || game.moves.length)) return null;
     return { v: VERSION, type: "join", kind: "join", color };
   }
-  if (game.started || game.round !== 0) return null;
+  const seats = game.result ? game.nextSeats : game.seats;
+  if (!seats || seats[color] || colorOfAddr(seats, identity.addr)) return null;
+  // Keep the original color claim in seen as well, so old readers still
+  // rank this behind the first seat even when the game ended before move 1.
   const seen = Object.values(state.sits)
     .filter((sit) => sit.color === color)
-    .map((sit) => sit.op)
-    .slice(0, 32);
+    .sort((a, b) => a.seen.length - b.seen.length || compareNode(a, b))
+    .map((sit) => sit.op);
+  if (game.end) seen.unshift(game.end);
+  seen.length = Math.min(seen.length, 32);
   return stamp("sit", identity, now, { color, seen });
 }
 
@@ -1132,16 +1174,21 @@ export function createRematch(game, identity, now = Date.now()) {
 /// What this account's checkpoint carries: what the current game still derives from. Its seat
 /// claims, its opening move of the first round (the frozen players), its rematch votes (both
 /// players' votes move the game a round on, `derive`) and everything it did in the current
-/// round; in a referee game its join and its requests of the board's round. A move of an
-/// earlier round changes nothing any more.
+/// round, plus the history needed for reseating and review.
 export function checkpointEntries(own, state) {
   const round = derive(state).round;
+  // A replacement game depends on the proof of the previous ending. Keep
+  // those rounds, and the last completed game for review after a rematch.
+  const keep = new Set([round, round - 1]);
+  for (const end of claimsByEnd(state).keys()) {
+    if (end && state.ops[end]) keep.add(state.ops[end].round);
+  }
   return own
     .filter(({ update }) => {
       const payload = update.payload;
       if (payload?.v !== VERSION) return false;
       if (payload.kind === "sit" || payload.kind === "rematch" || payload.kind === "join") return true;
-      if (payload.round === round) return true;
+      if (keep.has(payload.round)) return true;
       return payload.kind === "move" && payload.round === 0 && (payload.prev ?? null) === null;
     })
     .map((item) => item.entry);

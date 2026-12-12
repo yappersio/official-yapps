@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  checkpointEntries,
   createDrawAccept,
   createDrawOffer,
   createMove,
@@ -25,6 +26,7 @@ import {
   toFen,
   toSan,
 } from "../yapps/chess/logic.js";
+import { timeline } from "../yapps/chess/review.js";
 import { loadApp, nodeText } from "./dom.mjs";
 import { makeUpdate, Network } from "./host.mjs";
 
@@ -904,4 +906,84 @@ test("hostile payloads never throw, never pollute a prototype and never change t
   assert.equal(view.turnAddr, "emre");
   assert.equal({}.uci, undefined);
   assert.equal(Object.prototype.kind, undefined);
+});
+
+test("both seats reopen after mate, a spectator starts the next game and the old line survives", () => {
+  const room = seated();
+  ["f2f3", "e7e5", "g2g4", "d8h4"].forEach((uci, i) => room.move(i % 2 ? EMRE : ADA, uci));
+  const finished = room.converge();
+  assert.deepEqual(finished.nextSeats, { w: null, b: null });
+  const claim = room.sit(ZOE, "w");
+  assert.equal(claim.kind, "sit");
+  assert.equal(claim.seen[0], finished.end);
+  const waiting = room.converge();
+  assert.equal(waiting.nextSeats.w.addr, ZOE.addr);
+  assert.equal(waiting.fen, finished.fen);
+  assert.equal(createSit(waiting, room.peer(ZOE).state, "b", ZOE), null);
+  const carried = reduce(initialState(), {
+    payload: exportState(room.peer(ADA).state), yappers: { carry: true },
+  });
+  assert.deepEqual(derive(carried).nextSeats, waiting.nextSeats);
+  const second = room.sit(ADA, "b");
+  reduce(carried, makeUpdate(second, ADA, 14));
+  assert.equal(derive(carried).turnAddr, ZOE.addr);
+  assert.equal(room.converge().round, 1);
+  room.move(ZOE, "e2e4");
+  room.move(ADA, "e7e5");
+  const live = replays(room);
+  assert.equal(live.seats.w.addr, ZOE.addr);
+  assert.equal(live.seats.b.addr, ADA.addr);
+  assert.equal(createMove(live, "g1f3", EMRE), null);
+  const archive = new Map();
+  derive(room.peer(ADA).state, archive);
+  assert.deepEqual(archive.get(0).history, ["f3", "e5", "g4", "Qh4#"]);
+  assert.equal(archive.get(0).fen, finished.fen);
+
+  const restored = reduce(initialState(), {
+    payload: exportState(room.peer(ZOE).state), yappers: { carry: true },
+  });
+  assert.deepEqual(derive(restored).seats, live.seats);
+  const own = room.network.log.map(({ payload, from, sequence }) => {
+    const update = makeUpdate(payload, from, sequence);
+    return { update, entry: update };
+  });
+  const entries = checkpointEntries(own, room.peer(ZOE).state);
+  const fresh = entries.reverse().reduce((state, update) => reduce(state, update), initialState());
+  assert.deepEqual(derive(fresh).seats, live.seats);
+  assert.equal(derive(fresh).fen, live.fen);
+});
+
+test("replacement claims are tied to one result, including draws and a zero-move resignation", () => {
+  const room = seated();
+  room.act(EMRE, (game) => createResign(game, EMRE));
+  room.converge();
+  room.sit(ADA, "w", { catchUp: false });
+  room.sit(ZOE, "w", { catchUp: false });
+  room.sit(EMRE, "b");
+  assert.equal(replays(room).seats.w.addr, ADA.addr);
+  room.act(ADA, (game) => createDrawOffer(game, ADA));
+  room.act(EMRE, (game) => createDrawAccept(game, EMRE));
+  const ended = replays(room);
+  assert.equal(ended.result.kind, "agreed");
+  assert.deepEqual(ended.nextSeats, { w: null, b: null });
+  room.sit(ZOE, "b");
+  room.sit(EMRE, "w");
+  room.move(EMRE, "d2d4");
+  const next = replays(room);
+  assert.equal(next.round, 2);
+  assert.equal(next.seats.b.addr, ZOE.addr);
+  assert.deepEqual(next.history, ["d4"]);
+});
+
+test("review tracks en passant, promotion material and check without changing earlier frames", () => {
+  const ep = timeline(["e2e4", "a7a6", "e4e5", "d7d5", "e5d6"]);
+  assert.equal(ep[4].balance, 0);
+  assert.equal(ep[5].balance, 1);
+  assert.equal(ep[5].captured.w, "p");
+  assert.equal(ep[5].position.board[35], null);
+  const promoted = timeline(["a2a4", "h7h6", "a4a5", "h6h5", "a5a6", "h5h4", "a6b7", "h4h3", "b7a8n"]);
+  assert.equal(promoted[9].captured.w, "pr");
+  assert.equal(promoted[9].balance, 8);
+  assert.equal(promoted[9].position.board[56], "N");
+  assert.equal(timeline(["f2f3", "e7e5", "g2g4", "d8h4"])[4].check, true);
 });

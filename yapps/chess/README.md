@@ -17,10 +17,23 @@ Everything is a webxdc update that every peer reduces the same way:
 | `rematch` | `round` | vote for another game; both players' votes start it with colours swapped |
 
 The first claim for a side wins (a claim made after seeing another one loses; concurrent claims
-are ordered by verified sender). Round 0's opening move pins the two players. From each position
+are ordered by verified sender). The opening move pins the two players. From each position
 the first legal move by the side to move wins (verified sender, then the author's sequence, then
 the op id), so any arrival order gives the same game. An offer stands until the other side moves.
 A resignation or an accepted draw ends the game right after the move it names.
+
+### Open seats and game history
+
+A finished game stays on screen while the next two players sit. A new `sit` puts the ending
+operation ID first in `seen`, before the earlier claims for that color. Only the claims for the
+actual terminal operation can form the next roster. Old readers still rank them behind the
+original seats. Two different people start the next game, with White to move. The previous
+players can also use the existing two-vote rematch, with colors swapped. If the two paths race,
+a pinned replacement opening wins, otherwise both rematch votes take precedence.
+
+The SAN list replays accepted moves locally. A checkpoint retains the previous round for review
+and the rounds needed to verify replacement seats. Room compaction carries the current game and
+any pending next seat. Only games available in the delivered log can be reconstructed.
 
 ## With a referee bot
 
@@ -38,7 +51,7 @@ players play from moves, so a modified client cannot declare a result.
 `result` is `null` or `{ "kind": "checkmate" | "stalemate" | "repetition" | "fifty" | "material"
 | "resign" | "agreed", "winner": "w" | "b" | null }`. Members then send requests:
 `{ "kind": "join", "color" }`, `{ "kind": "move", "uci", "round", "ply" }`, and `resign`, `offer`,
-`accept`, `rematch` with `round`. The bot validates them with the same rules and publishes the
+`accept`, `rematch` with `round`. The bot decides whether to accept new seats after a result. It validates requests and publishes the
 next board. The sample bot is `bots/examples/chess-bot` in the Yappers repository.
 
 There are no time controls: a clock every peer agrees on needs a trusted time source, and the
