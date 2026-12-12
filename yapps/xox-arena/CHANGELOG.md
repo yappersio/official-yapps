@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### en
+
+Added fixed board colors and clear host, seat, pending move and play-again states.
+
 ## 1.0.0
 
 ### en

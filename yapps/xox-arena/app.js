@@ -26,6 +26,11 @@ import { createCheckpointer } from "./checkpoint.js";
 
 const COPY = {
   en: {
+    refused: "The board changed. Your move wasn’t accepted.",
+    pending: "Waiting for the referee…",
+    waiting: "Waiting for a second player…",
+    you: "You",
+    hostLabel: "Host",
     title: "XOX Arena",
     subtitle: "Whoever sent it referees; nobody can forge a win.",
     away: (name) => `${name}'s Yapp host is offline. It continues when they are back.`,
@@ -46,6 +51,11 @@ const COPY = {
     preview: "Preview: open this app in Yappers to play.",
   },
   tr: {
+    refused: "Tahta değişti. Hamlen kabul edilmedi.",
+    pending: "Hakem bekleniyor…",
+    waiting: "İkinci oyuncu bekleniyor…",
+    you: "Sen",
+    hostLabel: "Ev sahibi",
     title: "XOX Arena",
     subtitle: "Gönderen hakemlik yapar; kimse sahte bir galibiyet yazamaz.",
     away: (name) => `${name} adlı kişinin Yapp sunucusu çevrimdışı. Geri döndüğünde devam eder.`,
@@ -66,6 +76,11 @@ const COPY = {
     preview: "Önizleme: oynamak için bu uygulamayı Yappers'ta aç.",
   },
   de: {
+    refused: "Das Brett hat sich geändert. Dein Zug wurde abgelehnt.",
+    pending: "Warte auf den Schiedsrichter…",
+    waiting: "Warte auf einen zweiten Spieler…",
+    you: "Du",
+    hostLabel: "Gastgeber",
     title: "XOX Arena",
     subtitle: "Wer es gesendet hat, ist Schiedsrichter; niemand kann einen Sieg fälschen.",
     away: (name) => `Der Yapp-Host von ${name} ist offline. Es geht weiter, sobald die Person zurück ist.`,
@@ -86,6 +101,11 @@ const COPY = {
     preview: "Vorschau: Öffne diese App in Yappers, um zu spielen.",
   },
   es: {
+    refused: "El tablero cambió. No se aceptó tu jugada.",
+    pending: "Esperando al árbitro…",
+    waiting: "Esperando a otro jugador…",
+    you: "Tú",
+    hostLabel: "Anfitrión",
     title: "XOX Arena",
     subtitle: "Quien la envió hace de árbitro; nadie puede falsificar una victoria.",
     away: (name) => `El anfitrión de la Yapp de ${name} está desconectado. Seguirá cuando vuelva.`,
@@ -106,6 +126,11 @@ const COPY = {
     preview: "Vista previa: abre esta app en Yappers para jugar.",
   },
   fr: {
+    refused: "Le plateau a changé. Ton coup a été refusé.",
+    pending: "En attente de l’arbitre…",
+    waiting: "En attente du deuxième joueur…",
+    you: "Toi",
+    hostLabel: "Hôte",
     title: "XOX Arena",
     subtitle: "Qui l'a envoyée arbitre ; personne ne peut truquer une victoire.",
     away: (name) => `L'hôte de la Yapp de ${name} est hors ligne. Elle reprendra à son retour.`,
@@ -126,6 +151,11 @@ const COPY = {
     preview: "Aperçu : ouvre cette appli dans Yappers pour jouer.",
   },
   "pt-BR": {
+    refused: "O tabuleiro mudou. Sua jogada foi recusada.",
+    pending: "Aguardando o árbitro…",
+    waiting: "Aguardando outro jogador…",
+    you: "Você",
+    hostLabel: "Anfitrião",
     title: "XOX Arena",
     subtitle: "Quem enviou é o juiz; ninguém consegue forjar uma vitória.",
     away: (name) => `O host do Yapp de ${name} está offline. Ele continua quando a pessoa voltar.`,
@@ -184,6 +214,8 @@ let referee = refereeInitial();
 let published = null;
 let replayed = false;
 let pendingSince = null;
+let requestedMove = null;
+let notice = "";
 /// The round this page already asked to play again after.
 let againAsked = null;
 if (!live) seedPreview();
@@ -220,7 +252,8 @@ function send(payload, summary) {
   try {
     host.sendUpdate(payload, summary);
   } catch (_) {
-    status.textContent = text.sendFailed;
+    notice = text.sendFailed;
+    render();
     return false;
   }
   return true;
@@ -229,6 +262,8 @@ function send(payload, summary) {
 /// A member's request waits for the host's next board; past a few seconds the host is away.
 function request(payload, summary) {
   if (!send(payload, summary)) return false;
+  notice = "";
+  if (payload.kind === "move") requestedMove = payload;
   if (!hosting && pendingSince === null) {
     pendingSince = Date.now();
     const timer = setTimeout(scheduleRender, AWAY_AFTER_MS + 50);
@@ -256,25 +291,22 @@ function render() {
   const mine = selfSeat(state, identity.addr);
   join.hidden = !live || !canWrite || Boolean(mine) || state.localJoin;
   again.hidden = !live || !canWrite || !mine || !state.result || againAsked === state.round;
-  if (hostAway()) {
-    status.textContent = text.away(deployerName);
-  } else if (!state.ready) {
-    status.textContent = text.hosting;
-  } else if (state.result === "draw") {
-    status.textContent = text.draw;
-  } else if (state.result) {
-    status.textContent = text.won(state.result);
-  } else if (!mine) {
-    status.textContent = state.localJoin ? text.joined : text.watching;
-  } else if (state.turn === mine) {
-    status.textContent = text.yourTurn(mine);
-  } else {
-    status.textContent = text.turn(state.turn);
-  }
-  if (hosting && state.ready && !state.result) status.textContent += ` ${text.hosting}`;
-  if (!canWrite) status.textContent = text.readOnly;
+  const waiting = !state.seats.x || !state.seats.o;
+  const phase = state.result === "draw" ? text.draw : state.result ? text.won(state.result)
+    : !state.ready ? "" : mine === state.turn && canWrite && !requestedMove
+      ? text.yourTurn(mine) : !waiting && !requestedMove ? text.turn(state.turn) : "";
+  const message = [
+    notice, phase, state.ready && waiting && !state.result && text.waiting,
+    hosting ? text.hosting : `${text.hostLabel} · ${deployerName}`,
+    !canWrite && text.readOnly,
+    mine ? `${text.you} · ${mine.toUpperCase()}` : state.localJoin ? text.joined : text.watching,
+    hostAway() ? text.away(deployerName) : (requestedMove || againAsked === state.round) && text.pending,
+    !again.hidden && text.again,
+  ].filter(Boolean).join("\n");
+  if (status.textContent !== message) status.textContent = message;
 
-  const canPlay = live && canWrite && playable(state, identity.addr);
+  const canPlay = live && canWrite && playable(state, identity.addr) && (!requestedMove || hostAway());
+  const focus = [...boardNode.children].indexOf(document.activeElement);
   boardNode.replaceChildren(
     ...state.board.map((value, cell) => {
       const button = element("button", "cell", value ? value.toUpperCase() : "");
@@ -284,11 +316,12 @@ function render() {
       button.setAttribute("aria-label", text.cell(Math.floor(cell / 3) + 1, (cell % 3) + 1, value));
       button.addEventListener("click", () => {
         const move = createMove(state, cell);
-        if (move) request(move, `${identity.name || "Player"} · ${text.title}`);
+        if (canPlay && move && request(move, `${identity.name || "Player"} · ${text.title}`)) render();
       });
       return button;
-    })
+    }),
   );
+  if (focus >= 0 && !boardNode.children[focus].disabled) boardNode.children[focus].focus();
 }
 
 function sendJoin() {
@@ -301,6 +334,7 @@ function sendJoin() {
     const retry = setTimeout(() => {
       if (selfSeat(state, identity.addr)) return;
       state = { ...state, localJoin: false };
+      pendingSince = null;
       scheduleRender();
     }, JOIN_RETRY_MS);
     retry?.unref?.();
@@ -335,6 +369,10 @@ host.setUpdateListener(
     const sender = updateSender(update);
     if (deployer && sender === deployer && payload?.kind === "board") {
       pendingSince = null;
+      if (requestedMove && payload.round === requestedMove.round && Array.isArray(payload.board)) {
+        notice = payload.board[requestedMove.cell] === selfSeat(state, identity.addr) ? "" : text.refused;
+      }
+      requestedMove = null;
       if (hosting) {
         published = JSON.stringify(boardPayload(reduce(initialState(), update, deployer)));
         // Its own board: the requests a checkpoint released are in it.

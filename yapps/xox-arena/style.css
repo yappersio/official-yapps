@@ -11,10 +11,13 @@
   --line: var(--yp-border, #d7dee5);
   --accent: var(--yp-accent, #1f3a6f);
   --accent-text: var(--yp-on-accent, #ffffff);
-  --x: #b5451f;
-  --o: #1f6f6a;
+  --grid: #53677b;
+  --tile: #f8fafc;
+  --highlight: #d5e7fa;
+  --x: #ad331c;
+  --o: #075c98;
   --focus: var(--yp-focus, #1565c0);
-  --preview-bg: #e3e9f4;
+  --preview-bg: var(--surface);
   --radius: var(--yp-radius-panel, 14px);
 }
 
@@ -27,10 +30,8 @@
     --line: var(--yp-border, #2e3b47);
     --accent: var(--yp-accent, #8fb2ff);
     --accent-text: var(--yp-on-accent, #0a1220);
-    --x: #ff9a76;
-    --o: #6fd6cb;
     --focus: var(--yp-focus, #82b1ff);
-    --preview-bg: #1d2a3e;
+    --preview-bg: var(--surface);
   }
 }
 
@@ -50,7 +51,7 @@ body {
   font-family: var(--yp-font-body, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif);
   font-size: 16px;
   line-height: 1.45;
-  padding: 16px;
+  padding: clamp(12px, 3vw, 24px);
 }
 
 .app {
@@ -105,12 +106,13 @@ body {
 
 .board {
   aspect-ratio: 1;
-  background: var(--line);
-  border: 1px solid var(--line);
+  background: var(--grid);
+  border: 1px solid var(--grid);
   border-radius: var(--radius);
   display: grid;
   gap: 2px;
   grid-template-columns: repeat(3, 1fr);
+  grid-template-rows: repeat(3, 1fr);
   overflow: hidden;
   padding: 2px;
   width: 100%;
@@ -118,7 +120,7 @@ body {
 
 .cell {
   align-items: center;
-  background: var(--surface);
+  background: var(--tile);
   border: 0;
   color: var(--text);
   cursor: pointer;
@@ -143,9 +145,9 @@ body {
   cursor: default;
 }
 
-.cell:disabled:not(.x):not(.o) {
-  opacity: 0.65;
-}
+.cell:enabled:hover { background: var(--highlight); }
+.cell:focus-visible { outline: 4px solid var(--o); outline-offset: -5px; }
+.cell:disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
 
 .join {
   background: var(--accent);
@@ -176,3 +178,10 @@ body {
     transition: none !important;
   }
 }
+
+.app { overflow-wrap: anywhere; }
+.status { white-space: pre-line; line-height: 1.5; font-size: 0.95rem; font-weight: 400; }
+.status::first-line { font-weight: 650; }
+button { min-width: 40px; min-height: 40px; font-weight: 600; }
+button:enabled:hover { border-color: var(--accent); }
+[hidden] { display: none !important; }
