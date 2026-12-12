@@ -987,3 +987,111 @@ test("review tracks en passant, promotion material and check without changing ea
   assert.equal(promoted[9].position.board[56], "N");
   assert.equal(timeline(["f2f3", "e7e5", "g2g4", "d8h4"])[4].check, true);
 });
+
+test("app: spectators review the final board, take a new seat and revisit the old game", async () => {
+  const room = seated();
+  ["f2f3", "e7e5", "g2g4"].forEach((uci, i) => room.move(i % 2 ? EMRE : ADA, uci));
+  const { app, peer } = await openApp(ZOE, { network: room.network });
+  const el = (id) => app.document.getElementById(id);
+  const sync = () => { room.network.deliver(peer); app.flushFrames(); };
+  try {
+    sync();
+    assert.match(nodeText(el("status")), /You are watching/);
+    assert.equal(el("resign").hidden, true);
+    assert.equal(el("sit-w").hidden, true);
+    square(app, "d8").emit("click");
+    square(app, "h4").emit("click");
+    assert.equal(peer.sent.length, 0);
+    room.move(EMRE, "d8h4");
+    sync();
+    assert.equal(el("result").hidden, false);
+    assert.equal(el("again").hidden, true);
+    assert.equal(el("next-white").hidden, false);
+    assert.match(nodeText(el("reason")), /Checkmate/);
+    assert.match(nodeText(el("outcome")), /Emre/);
+    assert.match(square(app, "e1").className, /check/);
+    el("close").emit("click");
+    assert.equal(el("result").hidden, true);
+    el("sit-b").emit("click");
+    assert.equal(peer.sent[0].kind, "sit");
+    assert.match(nodeText(el("status")), /Waiting for an opponent/);
+    room.sit(ADA, "w");
+    sync();
+    assert.equal(el("games").hidden, false);
+    assert.equal(el("games").children.length, 2);
+    assert.match(nodeText(el("seat-bottom")), /Black: You/);
+    el("games").value = "0";
+    el("games").emit("change");
+    assert.match(nodeText(el("status")), /Review only/);
+    assert.match(nodeText(el("history")), /Qh4#/);
+    assert.equal(el("resign").hidden, true);
+    room.move(ADA, "e2e4");
+    sync();
+    assert.match(nodeText(el("history")), /Qh4#/);
+    el("back").emit("click");
+    assert.equal(nodeText(el("history")), "1. e4");
+    assert.match(nodeText(el("status")), /Your move/);
+  } finally {
+    app.restore();
+  }
+});
+
+test("app: check, capture, back to game and resignation while waiting for the opponent", async () => {
+  const room = seated();
+  ["e2e4", "d7d5", "f1b5"].forEach((uci, i) => room.move(i % 2 ? EMRE : ADA, uci));
+  const { app, peer } = await openApp(EMRE, { network: room.network });
+  const el = (id) => app.document.getElementById(id);
+  try {
+    room.network.deliver(peer);
+    app.flushFrames();
+    assert.equal(el("check").hidden, false);
+    assert.match(nodeText(el("check")), /Check!/);
+    assert.match(square(app, "e8").className, /check/);
+    assert.match(square(app, "b5").className, /last/);
+    assert.match(square(app, "f1").className, /last/);
+    el("history").children[0].children[1].emit("click");
+    assert.equal(el("check").hidden, true);
+    assert.match(nodeText(el("status")), /Review only/);
+    assert.equal(el("history").children[0].children[1].getAttribute("aria-current"), "true");
+    assert.equal(square(app, "d7").getAttribute("aria-disabled"), "true");
+    square(app, "b8").emit("click");
+    square(app, "c6").emit("click");
+    assert.equal(peer.sent.length, 0);
+    el("previous").emit("click");
+    assert.match(nodeText(el("status")), /Starting position/);
+    el("next").emit("click");
+    el("back").emit("click");
+    square(app, "b8").emit("click");
+    square(app, "c6").emit("click");
+    assert.equal(peer.sent.at(-1).uci, "b8c6");
+    el("resign").emit("click");
+    el("resign").emit("click");
+    assert.equal(el("result").hidden, false);
+    assert.match(nodeText(el("reason")), /Black resigned/);
+    el("again").emit("click");
+    assert.equal(peer.sent.at(-1).kind, "rematch");
+    assert.equal(el("result").hidden, true);
+  } finally {
+    app.restore();
+  }
+});
+
+test("app: a read-only referee viewer sees a draw, no seats, no rematch and no requests", async () => {
+  const { app, peer } = await openApp(ZOE, { peer: { deployer: BOT, deployerIsBot: true, canWrite: false } });
+  const el = (id) => app.document.getElementById(id);
+  try {
+    peer.receive({ v: 1, kind: "board", seats: { w: "ada", b: "emre" }, moves: [],
+      result: { kind: "stalemate", winner: null } }, { addr: BOT });
+    app.flushFrames();
+    assert.match(nodeText(el("status")), /read only/);
+    assert.equal(nodeText(el("outcome")), "Draw");
+    assert.match(nodeText(el("reason")), /Stalemate/);
+    assert.equal(el("next-seats").hidden, true);
+    assert.equal(el("again").hidden, true);
+    el("next-black").emit("click");
+    el("again").emit("click");
+    assert.deepEqual(peer.sent, []);
+  } finally {
+    app.restore();
+  }
+});

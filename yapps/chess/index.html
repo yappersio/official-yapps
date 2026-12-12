@@ -9,32 +9,108 @@
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
+    <svg id="symbols" class="symbols" aria-hidden="true">
+      <defs>
+        <g id="foot">
+          <path d="M12 36H36L40 41Q40 43 38 43H10Q8 43 8 41Z"/>
+          <path d="M13 32H35Q39 34 36 36H12Q9 34 13 32Z"/>
+        </g>
+        <symbol id="pawn" viewBox="0 0 48 48">
+          <path d="M15 32Q21 26 20 20A7.5 7.5 0 1 1 28 20Q27 26 33 32Z"/>
+          <path d="M18 21H30"/>
+          <use href="#foot"/>
+        </symbol>
+        <symbol id="rook" viewBox="0 0 48 48">
+          <path d="M9 7H15V12H21V7H27V12H33V7H39V17L33 21V29L36 32H12L15 29V21L9 17Z"/>
+          <path d="M10 17H38M15 21H33M15 29H33"/>
+          <use href="#foot"/>
+        </symbol>
+        <symbol id="bishop" viewBox="0 0 48 48">
+          <path d="M16 32L18 26Q8 19 24 7Q40 19 30 26L32 32Z"/>
+          <circle cx="24" cy="6" r="3"/>
+          <path d="M28 11L22 19M16 26H32M17 29H31"/>
+          <use href="#foot"/>
+        </symbol>
+        <symbol id="knight" viewBox="0 0 48 48">
+          <path d="M13 32C14 26 22 27 23 18L13 24L10 23L7 19L16 9L15 4L22 8L26 5L27 9Q39 11 37 32Z"/>
+          <path d="M27 13Q34 19 32 30M10 20L12 19"/>
+          <circle cx="18" cy="14" r="1.4" class="eye"/>
+          <use href="#foot"/>
+        </symbol>
+        <symbol id="queen" viewBox="0 0 48 48">
+          <path d="M13 29L6 14L16 21L14 10L21 19L24 7L27 19L34 10L32 21L42 14L35 29V32H13Z"/>
+          <path d="M12 27Q24 22 36 27M13 30Q24 26 35 30"/>
+          <circle cx="6" cy="13" r="2.5"/><circle cx="14" cy="9" r="2.5"/>
+          <circle cx="24" cy="6" r="2.5"/><circle cx="34" cy="9" r="2.5"/><circle cx="42" cy="13" r="2.5"/>
+          <use href="#foot"/>
+        </symbol>
+        <symbol id="king" viewBox="0 0 48 48">
+          <path d="M24 3V13M19 7H29" stroke-width="3"/>
+          <path d="M24 24C9 4 2 19 13 28V32H35V28C46 19 39 4 24 24Z"/>
+          <path d="M24 24Q15 13 24 11Q33 13 24 24ZM13 28Q24 22 35 28M13 31Q24 26 35 31"/>
+          <use href="#foot"/>
+        </symbol>
+      </defs>
+    </svg>
     <main class="app">
-      <header class="header">
+      <header>
         <h1 id="title">Chess</h1>
-        <p id="subtitle" class="subtitle"></p>
+        <button id="sound" type="button"></button>
       </header>
       <p id="preview" class="preview" hidden></p>
-      <p id="status" class="status" role="status" aria-live="polite"></p>
-      <p id="seat-top" class="seat"></p>
-      <div id="board" class="board" role="group" aria-label="Chess board"></div>
-      <p id="seat-bottom" class="seat"></p>
-      <div id="promotion" class="promotion" role="group" aria-labelledby="promotion-label" hidden>
-        <span id="promotion-label" class="promotion-label"></span>
-        <div id="promotion-choices" class="promotion-choices"></div>
+      <div class="layout">
+        <section class="match" aria-labelledby="title">
+          <div id="announcements" role="status" aria-live="polite" aria-atomic="true">
+            <strong id="check" hidden></strong>
+            <div>
+              <div id="status"></div>
+              <div id="context" hidden></div>
+            </div>
+          </div>
+          <div id="seat-top" class="seat"></div>
+          <div class="stage">
+            <div id="board" class="board" role="group"></div>
+            <div id="promotion" role="dialog" aria-labelledby="promotion-label" hidden>
+              <span id="promotion-label" class="sr-only"></span>
+              <div id="promotion-choices"></div>
+              <button id="promotion-cancel" type="button">×</button>
+            </div>
+          </div>
+          <div id="seat-bottom" class="seat"></div>
+          <div class="controls">
+            <button id="back" class="primary" type="button" hidden></button>
+            <button id="sit-w" class="primary" type="button" hidden></button>
+            <button id="sit-b" class="primary" type="button" hidden></button>
+            <button id="draw" type="button" hidden></button>
+            <button id="resign" class="danger" type="button" hidden></button>
+            <button id="resign-cancel" type="button" hidden></button>
+            <button id="rematch" type="button" hidden></button>
+          </div>
+        </section>
+        <section class="history" aria-labelledby="history-title">
+          <div class="history-head">
+            <h2 id="history-title"></h2>
+            <button id="previous" type="button" disabled>‹</button>
+            <button id="next" type="button" disabled>›</button>
+          </div>
+          <select id="games" hidden></select>
+          <ol id="history" class="moves"></ol>
+          <p id="hint"></p>
+        </section>
       </div>
-      <div class="controls">
-        <button id="sit-w" class="action primary" type="button" hidden>Play White</button>
-        <button id="sit-b" class="action primary" type="button" hidden>Play Black</button>
-        <button id="draw" class="action" type="button" hidden>Offer a draw</button>
-        <button id="resign" class="action danger" type="button" hidden>Resign</button>
-        <button id="resign-cancel" class="action" type="button" hidden>Cancel</button>
-        <button id="rematch" class="action primary" type="button" hidden>Rematch</button>
-      </div>
-      <section class="history" aria-labelledby="history-title">
-        <h2 id="history-title">Moves</h2>
-        <ol id="history" class="moves"></ol>
-      </section>
+      <dialog id="result" aria-labelledby="outcome" aria-describedby="reason" hidden>
+        <div id="score"></div>
+        <h2 id="outcome"></h2>
+        <p id="reason"></p>
+        <div class="controls">
+          <button id="again" type="button" class="primary"></button>
+          <button id="close" type="button"></button>
+        </div>
+        <div class="controls" id="next-seats">
+          <button id="next-white" type="button"></button>
+          <button id="next-black" type="button"></button>
+        </div>
+      </dialog>
     </main>
     <script type="module" src="app.js"></script>
   </body>

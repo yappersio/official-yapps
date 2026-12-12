@@ -26,6 +26,7 @@ import {
   seatOf,
   squareName,
 } from "./logic.js";
+import { timeline } from "./review.js";
 import { checkpointEntries } from "./logic.js";
 import { createCheckpointer } from "./checkpoint.js";
 
@@ -40,6 +41,30 @@ const PIECES = {
 
 const COPY = {
   en: {
+    sitWhite: "Sit down as White",
+    sitBlack: "Sit down as Black",
+    newSeat: "Next game",
+    active: "To move",
+    yourTurn: "Your turn",
+    captures: "Captured",
+    advantage: "Material advantage",
+    close: "Close",
+    tie: "Draw",
+    won: (name) => `${name} wins`,
+    review: "Review only",
+    back: "Back to game",
+    previous: "Previous move",
+    next: "Next move",
+    start: "Starting position",
+    games: "Game history",
+    current: "Current game",
+    hint: "Select a move to review it. Use ← and → to step through the game.",
+    how: "Drag a piece or select it and then choose a highlighted square.",
+    soundOn: "Sound on",
+    soundOff: "Sound off",
+    mute: "Mute",
+    unmute: "Enable sound",
+    noSound: "Sound unavailable",
     unconfirmed: "No reply from the referee. Check the board and try again.",
     refLabel: "Referee",
     illegal: "That move is unavailable. Choose a highlighted square.",
@@ -92,6 +117,30 @@ const COPY = {
     round: (n) => `Game ${n}`,
   },
   tr: {
+    sitWhite: "Beyaz olarak otur",
+    sitBlack: "Siyah olarak otur",
+    newSeat: "Sonraki oyun",
+    active: "Sıra onda",
+    yourTurn: "Sıra sende",
+    captures: "Alınan taşlar",
+    advantage: "Materyal üstünlüğü",
+    close: "Kapat",
+    tie: "Beraberlik",
+    won: (name) => `${name} kazandı`,
+    review: "İnceleme modu",
+    back: "Oyuna dön",
+    previous: "Önceki hamle",
+    next: "Sonraki hamle",
+    start: "Başlangıç konumu",
+    games: "Oyun geçmişi",
+    current: "Güncel oyun",
+    hint: "İncelemek için bir hamle seç. ← ve → ile hamleler arasında gezin.",
+    how: "Bir taşı sürükle veya önce taşı, sonra vurgulanan kareyi seç.",
+    soundOn: "Ses açık",
+    soundOff: "Ses kapalı",
+    mute: "Sesi kapat",
+    unmute: "Sesi aç",
+    noSound: "Ses kullanılamıyor",
     unconfirmed: "Hakem yanıt vermedi. Tahtayı kontrol edip tekrar dene.",
     refLabel: "Hakem",
     illegal: "Bu hamle yapılamaz. Vurgulanan bir kare seç.",
@@ -144,6 +193,30 @@ const COPY = {
     round: (n) => `${n}. oyun`,
   },
   de: {
+    sitWhite: "Als Weiß Platz nehmen",
+    sitBlack: "Als Schwarz Platz nehmen",
+    newSeat: "Nächste Partie",
+    active: "Am Zug",
+    yourTurn: "Du bist dran",
+    captures: "Geschlagen",
+    advantage: "Materialvorteil",
+    close: "Schließen",
+    tie: "Remis",
+    won: (name) => `${name} gewinnt`,
+    review: "Nur Ansicht",
+    back: "Zurück zur Partie",
+    previous: "Voriger Zug",
+    next: "Nächster Zug",
+    start: "Ausgangsstellung",
+    games: "Partieverlauf",
+    current: "Aktuelle Partie",
+    hint: "Wähle einen Zug zum Nachspielen. Mit ← und → blätterst du durch die Partie.",
+    how: "Ziehe eine Figur oder wähle sie und danach ein markiertes Feld.",
+    soundOn: "Ton an",
+    soundOff: "Ton aus",
+    mute: "Stummschalten",
+    unmute: "Ton einschalten",
+    noSound: "Ton nicht verfügbar",
     unconfirmed: "Keine Antwort vom Schiedsrichter. Prüfe das Brett und versuche es erneut.",
     refLabel: "Schiedsrichter",
     illegal: "Dieser Zug ist nicht möglich. Wähle ein markiertes Feld.",
@@ -196,6 +269,30 @@ const COPY = {
     round: (n) => `Partie ${n}`,
   },
   es: {
+    sitWhite: "Jugar con blancas",
+    sitBlack: "Jugar con negras",
+    newSeat: "Siguiente partida",
+    active: "Le toca",
+    yourTurn: "Tu turno",
+    captures: "Capturas",
+    advantage: "Ventaja de material",
+    close: "Cerrar",
+    tie: "Tablas",
+    won: (name) => `Gana ${name}`,
+    review: "Solo revisión",
+    back: "Volver a la partida",
+    previous: "Jugada anterior",
+    next: "Jugada siguiente",
+    start: "Posición inicial",
+    games: "Historial de partidas",
+    current: "Partida actual",
+    hint: "Elige una jugada para revisarla. Usa ← y → para recorrer la partida.",
+    how: "Arrastra una pieza o selecciónala y elige una casilla resaltada.",
+    soundOn: "Sonido activo",
+    soundOff: "Sonido apagado",
+    mute: "Silenciar",
+    unmute: "Activar sonido",
+    noSound: "Sonido no disponible",
     unconfirmed: "El árbitro no respondió. Revisa el tablero e inténtalo de nuevo.",
     refLabel: "Árbitro",
     illegal: "Ese movimiento no es válido. Elige una casilla resaltada.",
@@ -248,6 +345,30 @@ const COPY = {
     round: (n) => `Partida ${n}`,
   },
   fr: {
+    sitWhite: "Prendre les blancs",
+    sitBlack: "Prendre les noirs",
+    newSeat: "Prochaine partie",
+    active: "Au trait",
+    yourTurn: "À toi de jouer",
+    captures: "Pièces prises",
+    advantage: "Avantage matériel",
+    close: "Fermer",
+    tie: "Partie nulle",
+    won: (name) => `${name} gagne`,
+    review: "Consultation seule",
+    back: "Retour à la partie",
+    previous: "Coup précédent",
+    next: "Coup suivant",
+    start: "Position initiale",
+    games: "Historique des parties",
+    current: "Partie en cours",
+    hint: "Sélectionne un coup pour le revoir. Utilise ← et → pour parcourir la partie.",
+    how: "Fais glisser une pièce ou sélectionne-la puis choisis une case en surbrillance.",
+    soundOn: "Son activé",
+    soundOff: "Son désactivé",
+    mute: "Couper le son",
+    unmute: "Activer le son",
+    noSound: "Son indisponible",
     unconfirmed: "L’arbitre ne répond pas. Vérifie le plateau et réessaie.",
     refLabel: "Arbitre",
     illegal: "Ce coup est impossible. Choisis une case en surbrillance.",
@@ -300,6 +421,30 @@ const COPY = {
     round: (n) => `Partie ${n}`,
   },
   "pt-BR": {
+    sitWhite: "Jogar de brancas",
+    sitBlack: "Jogar de pretas",
+    newSeat: "Próxima partida",
+    active: "Na vez",
+    yourTurn: "Sua vez",
+    captures: "Peças capturadas",
+    advantage: "Vantagem material",
+    close: "Fechar",
+    tie: "Empate",
+    won: (name) => `${name} venceu`,
+    review: "Somente revisão",
+    back: "Voltar à partida",
+    previous: "Lance anterior",
+    next: "Próximo lance",
+    start: "Posição inicial",
+    games: "Histórico de partidas",
+    current: "Partida atual",
+    hint: "Escolha um lance para rever. Use ← e → para percorrer a partida.",
+    how: "Arraste uma peça ou selecione-a e escolha uma casa destacada.",
+    soundOn: "Som ligado",
+    soundOff: "Som desligado",
+    mute: "Silenciar",
+    unmute: "Ativar som",
+    noSound: "Som indisponível",
     unconfirmed: "O árbitro não respondeu. Confira o tabuleiro e tente de novo.",
     refLabel: "Árbitro",
     illegal: "Esse lance é inválido. Escolha uma casa destacada.",
@@ -360,9 +505,18 @@ function pickLocale(language) {
   return Object.prototype.hasOwnProperty.call(COPY, base) ? base : "en";
 }
 
-// Text-style glyphs (U+FE0E), coloured by CSS, the same shape for both sides.
-const GLYPHS = { k: "♚", q: "♛", r: "♜", b: "♝", n: "♞", p: "♟" };
-const TEXT_STYLE = "︎";
+const SYMBOLS = { k: "king", q: "queen", r: "rook", b: "bishop", n: "knight", p: "pawn" };
+const svgNamespace = document.getElementById("symbols").namespaceURI;
+function icon(type, color, className = "piece") {
+  const svg = document.createElementNS?.(svgNamespace, "svg");
+  if (!svg) return element("span", className);
+  const use = document.createElementNS(svgNamespace, "use");
+  use.setAttribute("href", "#" + SYMBOLS[type]);
+  svg.setAttribute("class", `${className} ${color === "w" ? "pw" : "pb"}`);
+  svg.setAttribute("aria-hidden", "true");
+  svg.append(use);
+  return svg;
+}
 
 const locale = pickLocale(globalThis.navigator?.language);
 const text = COPY[locale];
@@ -389,7 +543,9 @@ if (!live) seedPreview();
 
 const $ = (id) => document.getElementById(id);
 const title = $("title");
-const subtitle = $("subtitle");
+const sound = $("sound");
+const endDialog = $("result");
+const games = $("games");
 const preview = $("preview");
 const status = $("status");
 const topSeat = $("seat-top");
@@ -407,7 +563,15 @@ const historyTitle = $("history-title");
 const historyList = $("history");
 
 title.textContent = text.title;
-subtitle.textContent = text.subtitle;
+$("close").textContent = text.close;
+$("again").textContent = text.rematch;
+$("back").textContent = text.back;
+$("promotion-cancel").setAttribute("aria-label", text.cancel);
+games.setAttribute("aria-label", text.games);
+for (const id of ["previous", "next"]) {
+  $(id).setAttribute("aria-label", text[id]);
+  $(id).title = text[id];
+}
 preview.textContent = text.preview;
 preview.hidden = live;
 sitWhite.textContent = text.playWhite;
@@ -433,7 +597,29 @@ let joinSent = false;
 let notice = "";
 let pendingMove = null;
 let flipped = null;
-let game = derive(state);
+let archive = new Map();
+let game = derive(state, archive);
+let dirty = false;
+let review = null;
+let frames = [];
+let frameKey = "";
+let dismissed = "";
+let drag = null;
+let suppressClick = false;
+let painted = "";
+let dropped = null;
+
+function displayed() {
+  return review?.line ?? game;
+}
+
+function ply() {
+  return review?.ply ?? game.moves.length;
+}
+
+function frame() {
+  return frames[ply()];
+}
 
 // Sixty-four squares made once and updated in place, so keyboard focus stays
 // on its square while updates arrive.
@@ -441,7 +627,15 @@ const squares = [];
 for (let square = 0; square < 64; square += 1) {
   const button = element("button", "square");
   button.type = "button";
-  button.addEventListener("click", () => activate(square));
+  button.addEventListener("click", (event) => {
+    if (!suppressClick || !event.detail) activate(square);
+    suppressClick = false;
+  });
+  button.addEventListener("pointerdown", (event) => startDrag(square, event));
+  button.addEventListener("pointermove", dragPiece);
+  button.addEventListener("pointerup", dropPiece);
+  button.addEventListener("pointercancel", cancelDrag);
+  button.addEventListener("lostpointercapture", cancelDrag);
   button.addEventListener("keydown", (event) => onSquareKey(square, event));
   button.addEventListener("focus", () => {
     focusSquare = square;
@@ -461,7 +655,7 @@ const promotionButtons = ["q", "r", "b", "n"].map((type) => {
 $("promotion-choices").replaceChildren(...promotionButtons.map((entry) => entry.button));
 
 function orientation() {
-  return seatOf(game, identity.addr) === "b";
+  return seatOf(displayed(), identity.addr) === "b";
 }
 
 function colorName(color) {
@@ -479,11 +673,12 @@ function legalFrom(square) {
 }
 
 function myTurn() {
-  return canWrite && game.active && game.turnAddr === identity.addr;
+  return !review && canWrite && game.active && (!referee || game.mode === "referee") &&
+    game.turnAddr === identity.addr;
 }
 
 function activate(square) {
-  if (pendingPromotion) return;
+  if (review || pendingPromotion || drag?.moving) return;
   focusSquare = square;
   notice = "";
   if (!myTurn() || pendingMove) {
@@ -520,7 +715,7 @@ function activate(square) {
 }
 
 function finishPromotion(type) {
-  if (!pendingPromotion) return;
+  if (!pendingPromotion || !myTurn()) return;
   const { from, to } = pendingPromotion;
   pendingPromotion = null;
   selected = null;
@@ -533,6 +728,7 @@ function finishPromotion(type) {
 
 function cancelPromotion() {
   if (!pendingPromotion) return;
+  dropped = null;
   const { from } = pendingPromotion;
   pendingPromotion = null;
   render();
@@ -543,7 +739,9 @@ function cancelPromotion() {
 // the button's own click. Escape drops a selection.
 function onSquareKey(square, event) {
   const deltas = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  if (review && ["ArrowLeft", "ArrowRight"].includes(event.key)) return;
   if (event.key === "Escape") {
+    if (drag) cancelDrag();
     selected = null;
     notice = "";
     render();
@@ -567,10 +765,194 @@ function onSquareKey(square, event) {
   squares[target].focus();
 }
 
-function seatLine(color) {
-  const player = game.seats[color];
-  const name = playerName(player) ?? text.open;
-  return `${colorName(color)}: ${name}`;
+// Pointer capture keeps a drag alive off the board. Arm it only after
+// crossing the tap threshold so ordinary click-click input stays intact.
+function startDrag(square, event) {
+  suppressClick = false;
+  if (drag || event.button !== 0 || !myTurn() || pendingPromotion || pendingMove || !legalFrom(square).length) return;
+  const button = squares[square];
+  button.setPointerCapture?.(event.pointerId);
+  drag = { square, id: event.pointerId, x: event.clientX, y: event.clientY, moving: false };
+}
+
+function dragPiece(event) {
+  if (!drag || drag.id !== event.pointerId) return;
+  if (pendingMove || !myTurn()) return cancelDrag();
+  const button = squares[drag.square];
+  if (!drag.moving) {
+    if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    drag.moving = true;
+    selected = drag.square;
+    notice = "";
+    render();
+  }
+  const rect = button.getBoundingClientRect();
+  const x = event.clientX - rect.left - rect.width / 2;
+  const y = event.clientY - rect.top - rect.height / 2;
+  button.style = `--dx: ${x}px; --dy: ${y}px`;
+}
+
+function cancelDrag(event) {
+  if (!drag || (event && drag.id !== event.pointerId)) return;
+  const { square, moving } = drag;
+  drag = null;
+  squares[square].style = "";
+  if (moving) {
+    selected = null;
+    suppressClick = true;
+    render();
+  }
+}
+
+function dropPiece(event) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const { square, moving } = drag;
+  drag = null;
+  if (!moving) return;
+  suppressClick = true;
+  const target = document.elementFromPoint(event.clientX, event.clientY)?.closest(".square");
+  const to = squares.indexOf(target);
+  const button = squares[square];
+  if (myTurn() && legalFrom(square).some((move) => move.to === to)) {
+    button.style = "";
+    dropped = { from: square, to };
+    activate(to);
+    if (!pendingPromotion && !pendingMove) dropped = null;
+  } else {
+    // The model hasn't moved. Return the lifted piece to its origin.
+    button.className = button.className.replace(" dragging", " returning");
+    button.style = "";
+    selected = null;
+    notice = text.illegal;
+    status.textContent = notice + " " + statusText();
+    setTimeout(() => {
+      if (button.className.includes("returning")) render();
+    }, 160);
+  }
+}
+
+// Review is a frozen snapshot. Incoming moves still update game and archive.
+function reviewAt(line, index) {
+  if (pendingPromotion || drag) return;
+  selected = null;
+  resignArmed = false;
+  notice = "";
+  review = { line, ply: Math.max(0, Math.min(line.moves.length, index)) };
+  render();
+}
+
+function step(delta) {
+  reviewAt(displayed(), ply() + delta);
+}
+
+function backToGame() {
+  review = null;
+  render();
+  squares[focusSquare].focus();
+}
+
+$("previous").addEventListener("click", () => step(-1));
+$("next").addEventListener("click", () => step(1));
+$("back").addEventListener("click", backToGame);
+$("promotion-cancel").addEventListener("click", cancelPromotion);
+games.addEventListener("change", () => {
+  const line = archive.get(Number(games.value));
+  if (line) reviewAt(line, line.moves.length);
+  else backToGame();
+});
+document.addEventListener?.("keydown", (event) => {
+  if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || endDialog.open) return;
+  if (pendingPromotion) {
+    if (event.key === "Escape") cancelPromotion();
+    return;
+  }
+  if (event.target === games || event.target?.tagName === "SELECT") return;
+  if (review && event.key === "Escape") backToGame();
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    event.preventDefault();
+    step(event.key === "ArrowLeft" ? -1 : 1);
+  }
+});
+
+// The webview may suspend audio until the first gesture. Audio is optional.
+let audio = null;
+let muted = false;
+try { muted = globalThis.localStorage?.getItem("chess-muted") === "1"; } catch {}
+
+function soundLabel() {
+  sound.textContent = !window.AudioContext ? text.noSound : muted ? text.soundOff : text.soundOn;
+  sound.disabled = !window.AudioContext;
+  sound.setAttribute("aria-pressed", String(!muted && !sound.disabled));
+  sound.title = muted ? text.unmute : text.mute;
+}
+
+function unlock() {
+  if (muted || !window.AudioContext) return;
+  try {
+    audio ??= new window.AudioContext();
+    if (audio.state === "suspended") audio.resume().catch(() => {});
+  } catch {
+    sound.disabled = true;
+    sound.textContent = text.noSound;
+  }
+}
+
+function cue(capture, check, mate) {
+  if (muted || !audio || audio.state !== "running") return;
+  const tones = mate ? [440, 554, 659] : check ? [523, 784] : capture ? [218, 143] : [340];
+  tones.forEach((frequency, index) => {
+    const start = audio.currentTime + index * (check ? 0.09 : 0.038);
+    const oscillator = audio.createOscillator();
+    const volume = audio.createGain();
+    oscillator.frequency.value = frequency;
+    oscillator.type = "triangle";
+    volume.gain.setValueAtTime(0, start);
+    volume.gain.linearRampToValueAtTime(0.06, start + 0.006);
+    volume.gain.exponentialRampToValueAtTime(0.0001, start + (check ? 0.24 : 0.11));
+    oscillator.connect(volume).connect(audio.destination);
+    oscillator.start(start);
+    oscillator.stop(start + 0.25);
+  });
+}
+
+document.addEventListener?.("pointerdown", unlock, true);
+document.addEventListener?.("keydown", unlock, true);
+sound.addEventListener("click", () => {
+  muted = !muted;
+  try { globalThis.localStorage?.setItem("chess-muted", muted ? "1" : "0"); } catch {}
+  soundLabel();
+  if (!muted) unlock();
+});
+soundLabel();
+
+function renderSeat(node, color) {
+  const line = displayed();
+  const { position, captured, balance } = frame();
+  const active = position.turn === color && (review
+    ? ply() < line.moves.length || !line.result
+    : line.active);
+  const player = line.seats[color];
+  const name = element("strong", "name", `${colorName(color)}: ${playerName(player) ?? text.open}`);
+  const badge = element("span", "badge");
+  badge.append(icon("k", color));
+  const details = element("div", "player");
+  details.append(name);
+  const taken = element("span", "taken");
+  const pieces = [...captured[color]].sort();
+  taken.setAttribute("role", "img");
+  const lead = balance * (color === "w" ? 1 : -1);
+  const labels = pieces.map((piece) => text.pieceName(color === "w" ? "b" : "w", piece));
+  for (const piece of pieces) taken.append(icon(piece, color === "w" ? "b" : "w", "mini"));
+  if (lead > 0) {
+    taken.append(element("b", "lead", "+" + lead));
+    labels.push(`${text.advantage} +${lead}`);
+  }
+  taken.setAttribute("aria-label", [text.captures, ...labels].join(", "));
+  if (labels.length) details.append(taken);
+  const turn = element("strong", "turn-label", !review && myTurn() ? text.yourTurn : text.active);
+  turn.hidden = !active;
+  node.className = active ? "seat active" : "seat";
+  node.replaceChildren(badge, details, turn);
 }
 
 function resultText(result) {
@@ -594,48 +976,106 @@ function resultText(result) {
 
 function statusText() {
   const mine = seatOf(game, identity.addr);
+  if (review) {
+    const line = displayed();
+    const san = ply() ? line.history[ply() - 1] : text.start;
+    const result = ply() === line.moves.length && line.result;
+    return [text.review, text.round(line.round + 1), san,
+      result ? resultText(result) : text.toMove(colorName(frame().position.turn))].join(" · ");
+  }
   if (pendingPromotion) return text.promote;
   if (pendingMove) return text.waitingReferee;
-  if (game.result) return resultText(game.result);
-  if (game.mode === "referee" && !game.ready) return text.waitingReferee;
+  if (game.result) {
+    const w = game.nextSeats?.w;
+    const b = game.nextSeats?.b;
+    const seat = w || b;
+    const next = seat ? `${text.newSeat} · ${colorName(w ? "w" : "b")} · ${playerName(seat)}` : "";
+    return [resultText(game.result), next, seat?.addr === identity.addr && text.waitingOpponent,
+      joinSent && text.joinSent].filter(Boolean).join(" ");
+  }
+  if (referee && game.mode !== "referee") return text.waitingReferee;
   if (!game.seats.w || !game.seats.b) {
     if (mine || !canWrite) return text.waitingOpponent;
     if (joinSent) return text.joinSent;
-    return game.started ? text.watching : text.pickSide;
+    return text.pickSide;
   }
-  const check = game.check ? text.check : "";
-  if (!mine || !canWrite) return text.toMove(colorName(game.turn)) + check;
+  if (!mine || !canWrite) return text.toMove(colorName(game.turn));
   if (game.turn === mine) {
     const offer = game.offers[mine === "w" ? "b" : "w"] ? ` ${text.opponentOffers}` : "";
-    return text.yourMove(colorName(mine)) + check + offer;
+    return text.yourMove(colorName(mine)) + offer;
   }
   const next = game.seats[game.turn];
-  return text.theirMove(playerName(next), colorName(game.turn)) + check;
+  return text.theirMove(playerName(next), colorName(game.turn));
 }
 
 function render() {
-  game = derive(state);
-  if (selected !== null && !legalFrom(selected).length) selected = null;
-  if (!game.active) {
-    pendingPromotion = null;
-    resignArmed = false;
+  const before = game;
+  if (dirty) {
+    archive = new Map();
+    game = derive(state, archive);
+    dirty = false;
+    if (review && review.line.round === game.round &&
+        review.line.moves.every((move, index) => game.moves[index] === move)) {
+      review.line = game;
+    }
   }
-  const mine = seatOf(game, identity.addr);
-  if (mine || (game.seats.w && game.seats.b)) joinSent = false;
-  if (!myTurn() && notice === text.illegal) notice = "";
-
+  const moved = !review && before.active && before.round === game.round &&
+    game.moves.length === before.moves.length + 1 &&
+    before.moves.every((move, index) => game.moves[index] === move);
+  if (before.fen !== game.fen || before.round !== game.round) notice = "";
+  if (!myTurn() || before.fen !== game.fen || before.round !== game.round) {
+    if (drag) squares[drag.square].style = "";
+    drag = null;
+    selected = null;
+    pendingPromotion = null;
+    if (!game.active || before.round !== game.round) resignArmed = false;
+    if (notice === text.illegal) notice = "";
+  }
   if (pendingMove && (game.moves.length !== pendingMove.ply || game.result || game.round !== pendingMove.round)) {
     pendingMove = null;
   }
-  const role = mine ? `${text.you} · ${colorName(mine)}` : game.seats.w && game.seats.b ? text.watching : "";
+  const mine = seatOf(game, identity.addr);
+  if (!game.result && (mine || (game.seats.w && game.seats.b) || before.result)) joinSent = false;
+  const line = displayed();
+  const key = line.moves.join(" ");
+  if (!frames.length || key !== frameKey) {
+    frames = timeline(line.moves);
+    frameKey = key;
+  }
+  const { position, move: last, check } = frame();
+  const draggedHere = moved && dropped?.from === last.from && dropped.to === last.to;
+  if (!pendingPromotion && !pendingMove) dropped = null;
+  if (moved) {
+    try {
+      cue(Boolean(last.captured), check, game.result?.kind === "checkmate");
+    } catch {
+      sound.disabled = true;
+      sound.textContent = text.noSound;
+    }
+  }
+  const watching = !canWrite || (!mine && game.seats.w && game.seats.b);
+  const waiting = game.nextSeats?.w || game.nextSeats?.b;
   const refereeName = game.mode === "referee" && (host.yappers?.deployerName || referee);
   const message = [
-    notice, statusText(), !canWrite && text.readOnly, role,
-    game.result && mine && canWrite && (hasVoted(game, identity.addr) ? text.rematchVoted : text.rematch),
+    notice, statusText(), watching && text.watching, !canWrite && text.readOnly,
+    !review && game.result && !waiting && mine && hasVoted(game, identity.addr) && text.rematchVoted,
     resignArmed && text.resignConfirm,
+  ].filter(Boolean).join(" ");
+  const context = $("context");
+  const extra = [
     refereeName && `${text.refLabel} · ${refereeName}`,
-  ].filter(Boolean).join("\n");
+    review && game.round !== line.round && `${text.current} · ${text.round(game.round + 1)}`,
+  ].filter(Boolean).join(" · ");
+  if (context.textContent !== extra) context.textContent = extra;
+  context.hidden = !extra;
+  const banner = $("check");
+  const inMate = ply() === line.moves.length && line.result?.kind === "checkmate";
+  banner.hidden = !check || inMate;
+  const warning = banner.hidden ? "" : text.check.trim();
+  if (banner.textContent !== warning) banner.textContent = warning;
   if (status.textContent !== message) status.textContent = message;
+  $("announcements").className = banner.hidden ? "" : "alert";
+  $("back").hidden = !review;
 
   // Board orientation: Black at the bottom for the Black player.
   const flip = orientation();
@@ -651,22 +1091,28 @@ function render() {
     }
     boardNode.replaceChildren(...order);
   }
-  topSeat.textContent = seatLine(flip ? "w" : "b");
-  bottomSeat.textContent = seatLine(flip ? "b" : "w");
+  renderSeat(topSeat, flip ? "w" : "b");
+  renderSeat(bottomSeat, flip ? "b" : "w");
 
   const targets = new Set(selected === null ? [] : legalFrom(selected).map((move) => move.to));
-  const last = game.lastMove;
-  const king = game.check
-    ? game.position.board.indexOf(game.turn === "w" ? "K" : "k")
-    : -1;
-  const interactive = myTurn() && !pendingMove;
+  const king = check ? position.board.indexOf(position.turn === "w" ? "K" : "k") : -1;
+  const interactive = myTurn() && !pendingMove && !pendingPromotion;
+  // Keep SVG nodes mounted through the local operation's verified echo so
+  // it cannot cut a move or capture animation short.
+  const paintKey = `${flip}:${line.round}:${ply()}:${frameKey}`;
+  const rebuildPieces = paintKey !== painted;
+  painted = paintKey;
+  const capturedAt = moved && last.captured
+    ? last.to + (last.flag === "ep" ? (position.turn === "b" ? -8 : 8) : 0) : -1;
   for (let square = 0; square < 64; square += 1) {
     const button = squares[square];
-    const piece = game.position.board[square];
+    const piece = position.board[square];
     const file = square % 8;
     const rank = Math.floor(square / 8);
     const classes = ["square", (file + rank) % 2 === 0 ? "dark" : "light"];
     const notes = [];
+    if (drag?.moving && drag.square === square) classes.push("dragging");
+    if (interactive && piece && colorOf(piece) === position.turn) classes.push("movable");
     if (square === selected) {
       classes.push("selected");
       notes.push(text.selected);
@@ -679,19 +1125,35 @@ function render() {
       classes.push("last");
       notes.push(text.lastMove);
     }
-    if (square === king) classes.push("check");
-    if (piece) classes.push(colorOf(piece) === "w" ? "pw" : "pb");
+    if (square === king) {
+      classes.push("check");
+      notes.push(text.check.trim());
+    }
     button.className = classes.join(" ");
-
-    const glyph = element("span", "piece", piece ? GLYPHS[piece.toLowerCase()] + TEXT_STYLE : "");
-    glyph.setAttribute("aria-hidden", "true");
-    const children = [glyph];
-    const bottomRank = flip ? 7 : 0;
-    const leftFile = flip ? 7 : 0;
-    if (rank === bottomRank) children.push(element("span", "coord file", "abcdefgh"[file]));
-    if (file === leftFile) children.push(element("span", "coord rank", String(rank + 1)));
-    button.replaceChildren(...children);
-
+    if (rebuildPieces) {
+      const children = [];
+      if (square === capturedAt) {
+        const victim = icon(last.captured.toLowerCase(), position.turn, "piece vanishing");
+        children.push(victim);
+      }
+      if (piece) {
+        const glyph = icon(piece.toLowerCase(), colorOf(piece));
+        const rookTo = moved && last.flag === "castle" ? last.from + Math.sign(last.to - last.from) : -1;
+        if (moved && ((square === last.to && !draggedHere) || square === rookTo)) {
+          const from = square === rookTo ? last.from + (last.to > last.from ? 3 : -4) : last.from;
+          const sign = flip ? -1 : 1;
+          const dx = ((from % 8) - file) * sign;
+          const dy = (rank - Math.floor(from / 8)) * sign;
+          glyph.setAttribute("style", `--from-x: ${dx * 100}%; --from-y: ${dy * 100}%; animation-name: arrive`);
+        }
+        children.push(glyph);
+      }
+      const bottomRank = flip ? 7 : 0;
+      const leftFile = flip ? 7 : 0;
+      if (rank === bottomRank) children.push(element("span", "coord file", "abcdefgh"[file]));
+      if (file === leftFile) children.push(element("span", "coord rank", String(rank + 1)));
+      button.replaceChildren(...children);
+    }
     const pieceText = piece ? text.pieceName(colorOf(piece), piece.toLowerCase()) : text.empty;
     const label = text.square(squareName(square), pieceText) + (notes.length ? `, ${notes.join(", ")}` : "");
     button.setAttribute("aria-label", label);
@@ -700,23 +1162,27 @@ function render() {
     button.setAttribute("tabindex", square === focusSquare ? "0" : "-1");
   }
 
-  // Promotion picker.
+  // Promotion is always on the player's far rank. Place the four
+  // choices down the destination file, including when playing Black.
   promotion.hidden = !pendingPromotion;
-  for (const { type, button } of promotionButtons) {
-    const color = game.turn;
-    button.textContent = GLYPHS[type] + TEXT_STYLE;
-    button.className = `promote ${color === "w" ? "pw" : "pb"}`;
-    button.setAttribute("aria-label", text.pieceName(color, type));
+  if (pendingPromotion) {
+    const file = pendingPromotion.to % 8;
+    promotion.style = `--file: ${flip ? 7 - file : file}`;
+    for (const { type, button } of promotionButtons) {
+      button.replaceChildren(icon(type, game.turn));
+      button.setAttribute("aria-label", text.pieceName(game.turn, type));
+      button.title = text.pieceName(game.turn, type);
+    }
   }
 
-  // Controls.
-  const writable = canWrite;
-  const canSitWhite = writable && Boolean(createSit(game, state, "w", identity)) && !joinSent;
-  const canSitBlack = writable && Boolean(createSit(game, state, "b", identity)) && !joinSent;
-  sitWhite.hidden = !canSitWhite;
-  sitBlack.hidden = !canSitBlack;
+  const writable = canWrite && !review && !pendingPromotion && (!referee || game.mode === "referee");
+  sitWhite.textContent = game.result ? text.sitWhite : text.playWhite;
+  sitBlack.textContent = game.result ? text.sitBlack : text.playBlack;
+  sitWhite.hidden = !writable || joinSent || !createSit(game, state, "w", identity);
+  sitBlack.hidden = !writable || joinSent || !createSit(game, state, "b", identity);
 
   const playing = writable && game.active && Boolean(mine);
+  if (!playing) resignArmed = false;
   resign.hidden = !playing;
   resign.textContent = resignArmed ? text.resignConfirm : text.resign;
   resign.className = resignArmed ? "action danger armed" : "action danger";
@@ -732,27 +1198,116 @@ function render() {
       : text.offerDraw;
 
   const finished = Boolean(game.result) && Boolean(game.seats.w && game.seats.b);
-  rematch.hidden = !finished || !mine || !writable;
+  rematch.hidden = !finished || !mine || !writable || Boolean(waiting);
   const voted = hasVoted(game, identity.addr);
   rematch.disabled = voted;
   rematch.textContent = voted ? text.rematchVoted : text.rematch;
 
-  // Move history, one line per full move.
-  const lines = [];
-  for (let index = 0; index < game.history.length; index += 2) {
-    const item = element("li", "turn");
-    const white = game.history[index];
-    const black = game.history[index + 1];
-    item.textContent = `${index / 2 + 1}. ${white}${black ? ` ${black}` : ""}`;
-    lines.push(item);
-  }
-  if (lines.length === 0) lines.push(element("li", "none", text.noMoves));
-  historyList.replaceChildren(...lines);
-  historyTitle.textContent = game.round > 0 ? `${text.history} · ${text.round(game.round + 1)}` : text.history;
+  renderHistory(line);
+  renderResult();
 }
 
+let historyKey = "";
+function renderHistory(line) {
+  const count = line.moves.length;
+  const index = ply();
+  $("previous").disabled = index === 0;
+  $("next").disabled = index === count;
+  const hint = count ? text.hint : text.noMoves;
+  $("hint").textContent = !review && myTurn() ? [text.how, hint].join(" ") : hint;
+  historyTitle.textContent = text.history;
+  const rounds = [game, ...[...archive.values()].sort((a, b) => b.round - a.round)];
+  games.hidden = rounds.length <= 1;
+  const options = rounds.map((round) => {
+    const name = round === game ? text.current :
+      [playerName(round.seats.w), playerName(round.seats.b)].join(" – ");
+    const option = element("option", "", `${text.round(round.round + 1)} · ${name}`);
+    option.value = String(round.round);
+    return option;
+  });
+  games.replaceChildren(...options);
+  games.value = String(line.round);
+  const key = `${line.round}|${frameKey}`;
+  const rebuild = historyKey !== key;
+  if (rebuild) {
+    historyKey = key;
+    const rows = [];
+    for (let i = 0; i < count; i += 2) {
+      const row = element("li", "turn");
+      row.append(element("span", "number", `${i / 2 + 1}. `));
+      for (let j = i; j < Math.min(i + 2, count); j++) {
+        const button = element("button", "san", (j === i ? "" : " ") + line.history[j]);
+        button.type = "button";
+        button.setAttribute("aria-label", `${i / 2 + 1}. ${colorName(j === i ? "w" : "b")} ${line.history[j]}`);
+        button.addEventListener("click", () => reviewAt(displayed(), j + 1));
+        row.append(button);
+      }
+      rows.push(row);
+    }
+    historyList.replaceChildren(...rows);
+  }
+  let n = 0;
+  for (const row of historyList.children) {
+    for (const button of [...row.children].slice(1)) {
+      const current = ++n === index;
+      const changed = button.getAttribute("aria-current") !== String(current);
+      button.setAttribute("aria-current", String(current));
+      if (current && (rebuild || changed)) {
+        const top = row.offsetTop;
+        if (top < historyList.scrollTop) historyList.scrollTop = top;
+        if (top + row.offsetHeight > historyList.scrollTop + historyList.clientHeight) {
+          historyList.scrollTop = top + row.offsetHeight - historyList.clientHeight;
+        }
+        if (historyList.contains?.(document.activeElement)) button.focus({ preventScroll: true });
+      }
+    }
+  }
+  if (!index) historyList.scrollTop = 0;
+}
+
+function resultKey() {
+  return JSON.stringify([game.round, game.end, game.result]);
+}
+
+function closeResult() {
+  dismissed = resultKey();
+  endDialog.close?.();
+  endDialog.hidden = true;
+}
+
+function renderResult() {
+  if (!game.result || review || dismissed === resultKey()) {
+    if (!endDialog.hidden) endDialog.close?.();
+    endDialog.hidden = true;
+    return;
+  }
+  const winner = game.result.winner;
+  const player = game.seats[winner];
+  const name = winner && (player?.addr === identity.addr
+    ? host.selfName || colorName(winner) : playerName(player));
+  $("score").textContent = winner === "w" ? "1 – 0" : winner === "b" ? "0 – 1" : "½ – ½";
+  $("outcome").textContent = name ? text.won(name) : winner ? colorName(winner) : text.tie;
+  $("reason").textContent = resultText(game.result);
+  $("next-white").hidden = sitWhite.hidden;
+  $("next-white").textContent = text.sitWhite;
+  $("next-black").hidden = sitBlack.hidden;
+  $("next-black").textContent = text.sitBlack;
+  $("next-seats").hidden = sitWhite.hidden && sitBlack.hidden;
+  $("again").hidden = rematch.hidden;
+  $("again").disabled = rematch.disabled;
+  $("again").textContent = rematch.textContent;
+  endDialog.hidden = false;
+  if (!endDialog.open) endDialog.showModal?.();
+}
+
+$("close").addEventListener("click", closeResult);
+endDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeResult();
+});
+
 function send(operation) {
-  if (!canWrite) return false;
+  if (review || !canWrite) return false;
   try {
     host.sendUpdate(operation, `${identity.name} · ${text.title}`);
   } catch (_) {
@@ -773,11 +1328,13 @@ function send(operation) {
   // verified sequence. A referee request waits for the bot's board.
   if (operation.op) {
     state = reduce(state, { payload: operation, yappers: { sender: { addr: identity.addr } } }, referee);
+    dirty = true;
   }
   return true;
 }
 
 function sit(color) {
+  if ((color === "w" ? sitWhite : sitBlack).hidden) return;
   const operation = createSit(game, state, color, identity);
   if (!operation) return;
   if (send(operation) && !operation.op) {
@@ -792,10 +1349,17 @@ function sit(color) {
   render();
 }
 
+for (const [id, color] of [["next-white", "w"], ["next-black", "b"]]) {
+  $(id).addEventListener("click", () => {
+    closeResult();
+    sit(color);
+  });
+}
 sitWhite.addEventListener("click", () => sit("w"));
 sitBlack.addEventListener("click", () => sit("b"));
 
 resign.addEventListener("click", () => {
+  if (resign.hidden) return;
   if (!resignArmed) {
     resignArmed = true;
     render();
@@ -814,17 +1378,22 @@ resignCancel.addEventListener("click", () => {
 });
 
 draw.addEventListener("click", () => {
+  if (draw.hidden || draw.disabled) return;
   const operation = createDrawAccept(game, identity) ?? createDrawOffer(game, identity);
   if (operation) send(operation);
   render();
 });
 
-rematch.addEventListener("click", () => {
+$("again").addEventListener("click", requestRematch);
+rematch.addEventListener("click", requestRematch);
+function requestRematch() {
+  if (rematch.hidden || rematch.disabled) return;
+  closeResult();
   const operation = createRematch(game, identity);
   if (operation) send(operation);
   selected = null;
   render();
-});
+}
 
 // A replay can deliver thousands of updates at once; paint once per frame so
 // the work stays linear in the history.
@@ -844,6 +1413,7 @@ host.setUpdateListener(
   checkpoints.listen((update) => {
     if (notice === text.unconfirmed && update.yappers?.sender?.addr === referee) notice = "";
     state = reduce(state, update, referee);
+    dirty = true;
     scheduleRender();
   }),
 );

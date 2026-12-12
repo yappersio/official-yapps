@@ -6,7 +6,7 @@
 
 ### en
 
-Made the board and move highlights independent of the theme. Added seat, referee, invalid move and rematch feedback.
+Added drag-and-drop, illustrated pieces, check and result announcements, player bars with captures and material, and optional sounds. Review moves and earlier games from the move list. After a result anyone can claim an open seat, or the original players can vote for a rematch.
 
 ## 1.0.0
 
