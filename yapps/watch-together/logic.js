@@ -1,7 +1,7 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// Watch together: the sync engine, free of the DOM. Everyone picks the same
-// local file; what is loaded, whether it plays, and where, is shared.
+// Watch together: a shared HTTPS video or a matching local file. The room
+// shares the source descriptor and timestamped transport controls.
 //
 // - Durable state rides updates: `{ media, playing, position, rate, at }`,
 //   `at` being the sender's clock. It is sent on load, play, pause, seek and
@@ -15,6 +15,7 @@
 // The clock and the player are passed in, so the tests drive the engine with
 // a fake clock, fake players and a fake network.
 
+import { linkMedia } from "./links.js";
 import { newestPerKey } from "./checkpoint.js";
 export const VERSION = 1;
 export const BEAT_MS = 1_000;
@@ -36,9 +37,10 @@ function text(value, max = MAX_TEXT) {
   return typeof value === "string" ? value.slice(0, max) : "";
 }
 
-/// A media description as it travels: name, size in bytes and SHA-256 hex.
+/// A shared link or the name, size and SHA-256 fingerprint of a local file.
 export function cleanMedia(media) {
   if (!media || typeof media !== "object") return null;
+  if ("url" in media) return linkMedia(media.url);
   const hash = text(media.hash, 64).toLowerCase();
   if (!/^[0-9a-f]{64}$/.test(hash)) return null;
   const bytes = Number.isSafeInteger(media.bytes) && media.bytes >= 0 ? media.bytes : 0;
@@ -47,10 +49,11 @@ export function cleanMedia(media) {
 
 /// The few characters people compare to see they hold the same file.
 export function shortHash(media) {
-  return media ? media.hash.slice(0, 8) : "";
+  return media?.hash ? media.hash.slice(0, 8) : "";
 }
 
 export function sameMedia(left, right) {
+  if (left?.url || right?.url) return left?.url === right?.url;
   return Boolean(left && right && left.hash === right.hash && left.bytes === right.bytes);
 }
 
@@ -62,9 +65,11 @@ export function cleanControl(payload, by) {
   if (!payload || typeof payload !== "object" || payload.v !== VERSION) return null;
   if (typeof by !== "string" || !by || by.length > 128) return null;
   if (!finite(payload.position) || !finite(payload.at) || payload.position < 0) return null;
+  const media = cleanMedia(payload.media);
+  if (!media || (media.url && payload.position > 604800)) return null;
   const rate = finite(payload.rate) ? Math.min(MAX_RATE, Math.max(MIN_RATE, payload.rate)) : 1;
   return {
-    media: cleanMedia(payload.media),
+    media,
     playing: payload.playing === true,
     position: payload.position,
     rate,
@@ -152,13 +157,15 @@ function decode(bytes) {
 /// `player` is `{ currentTime, paused, playbackRate, play(), pause(), seek(t) }`;
 /// `channel` is the realtime channel, or null while there is none.
 export class WatchSync {
-  constructor({ addr, device, now, sendUpdate, player, onChange = () => {} }) {
+  constructor({ addr, device, now, sendUpdate, player, links, onSource = () => {}, onChange = () => {} }) {
     this.addr = addr;
     // One account's devices share `addr`; `device` tells this one apart.
     this.device = device || randomDevice();
     this.now = now;
     this.sendUpdate = sendUpdate;
     this.player = player;
+    this.links = links;
+    this.onSource = onSource;
     this.onChange = onChange;
     this.control = null;
     this.controlLocalAt = -Infinity;
@@ -191,10 +198,12 @@ export class WatchSync {
     );
   }
 
-  /// The local file people picked (or the bundled clip).
+  /// A link, a local file or the bundled clip.
   load(media) {
-    this.media = cleanMedia(media);
-    this.act({ playing: false, position: 0, rate: this.control?.rate ?? 1 }, true);
+    const source = cleanMedia(media);
+    if (!source) return;
+    this.media = source;
+    this.act({ playing: false, position: 0, rate: 1 }, true);
   }
 
   /// Whether the shared media is a different file from the one loaded here.
@@ -202,12 +211,18 @@ export class WatchSync {
     return Boolean(this.media && this.control?.media && !sameMedia(this.media, this.control.media));
   }
 
+  get currentTime() {
+    if (!this.media?.url) return this.player.currentTime;
+    if (this.control && !this.control.playing) return this.control.position;
+    return this.links?.currentTime ?? 0;
+  }
+
   play() {
-    this.act({ playing: true, position: this.player.currentTime });
+    this.act({ playing: true, position: this.links?.state?.phase === "ended" ? 0 : this.currentTime });
   }
 
   pause() {
-    this.act({ playing: false, position: this.player.currentTime });
+    this.act({ playing: false, position: this.currentTime });
   }
 
   seek(position) {
@@ -215,7 +230,7 @@ export class WatchSync {
   }
 
   setRate(rate) {
-    this.act({ playing: this.control?.playing ?? false, position: this.player.currentTime, rate });
+    this.act({ playing: this.control?.playing ?? false, position: this.currentTime, rate });
   }
 
   // A local control: applied here, sent at once on realtime and kept as the
@@ -232,7 +247,7 @@ export class WatchSync {
     };
     const control = cleanControl(payload, this.addr);
     if (!control) return;
-    this.adopt(control, 0);
+    if (!this.adopt(control, 0)) return;
     this.broadcast({ t: "ctl", ...payload });
     this.lastBeat = this.now();
     try {
@@ -249,8 +264,17 @@ export class WatchSync {
     if (localAt === this.controlLocalAt && this.control && control.by < this.control.by) {
       return false;
     }
+    const changed = !sameMedia(control.media, this.control?.media);
     this.control = control;
     this.controlLocalAt = localAt;
+    if (control.media.url && (changed || (this.media?.url && this.links?.url !== control.media.url))) {
+      this.media = control.media;
+      this.onSource(control.media);
+      this.links?.open(control.media.url);
+    } else if (changed && this.links?.url) {
+      this.links.close();
+      if (this.media?.url) this.media = null;
+    }
     return true;
   }
 
@@ -289,6 +313,10 @@ export class WatchSync {
     }
     if (frame.t === "ctl" || frame.t === "beat") {
       const control = cleanControl(frame, from);
+      // Realtime frames have no verified sender. Never let one select a
+      // network address or replace a link with an unrelated source.
+      if ((control?.media.url || this.control?.media.url) &&
+          !sameMedia(control?.media, this.control?.media)) return;
       if (control && this.adopt(control, this.clocks.offset(dev))) {
         this.apply();
         this.onChange();
@@ -339,8 +367,12 @@ export class WatchSync {
 
   // Moves the player toward the shared state.
   apply() {
-    if (!this.control || this.mismatch()) return;
+    if (!this.control || !this.media || this.mismatch()) return;
     const offset = this.control.dev === this.device ? 0 : this.clocks.offset(this.control.dev);
+    if (this.media.url) {
+      this.links?.follow(this.control, positionAt(this.control, this.now(), offset));
+      return;
+    }
     const action = correction(this.control, this.player, this.now(), offset);
     if (action.seek !== undefined) this.player.seek(action.seek);
     this.player.playbackRate = action.rate;

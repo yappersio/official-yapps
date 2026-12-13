@@ -1,15 +1,16 @@
 # MIT License. Copyright (c) 2026 Yappers contributors.
 name = "Watch together"
-description = "Watch the same video or listen to the same audio in step."
+description = "Share a video link or choose the same local file. Everyone in this chat can see the full link."
 version = "1.0.0"
 source_code_url = "https://github.com/yappersio/yappers-official-yapps"
 
 [yappers]
+link_video = true
 min_api = 1
 version = "1.0.0"
 update_url = "https://github.com/yappersio/yappers-official-yapps/releases/latest/download/watch-together.update.json"
 auto_update = true
-description = "Everyone picks the same file; play, pause and seek are shared."
+description = "Share a video link or choose the same local file. Everyone in this chat can see the full link."
 author = "Yappers"
 homepage = "https://yappers.io/yapps/"
 categories = ["fun"]
@@ -17,20 +18,20 @@ theme = "app"
 
 [yappers.l10n.tr]
 name = "Birlikte izle"
-description = "Herkes aynı dosyayı seçer; oynat, duraklat ve sar ortaktır."
+description = "Bir video bağlantısı paylaş veya aynı yerel dosyayı seç. Bu sohbetteki herkes bağlantının tamamını görebilir."
 
 [yappers.l10n.de]
 name = "Gemeinsam schauen"
-description = "Alle wählen dieselbe Datei; Abspielen, Pausieren und Spulen sind geteilt."
+description = "Teile einen Videolink oder wähle dieselbe lokale Datei. Alle im Chat sehen den vollständigen Link."
 
 [yappers.l10n.es]
 name = "Ver juntos"
-description = "Todos eligen el mismo archivo; reproducir, pausar y saltar se comparten."
+description = "Comparte un enlace de vídeo o elige el mismo archivo local. Todos en el chat pueden ver el enlace completo."
 
 [yappers.l10n.fr]
 name = "Regarder ensemble"
-description = "Tout le monde choisit le même fichier ; lecture, pause et avance sont partagées."
+description = "Partage un lien vidéo ou choisis le même fichier local. Tout le monde dans la conversation voit le lien complet."
 
 [yappers.l10n.pt-BR]
 name = "Assistir juntos"
-description = "Todos escolhem o mesmo arquivo; reproduzir, pausar e avançar são compartilhados."
+description = "Compartilhe um link de vídeo ou escolha o mesmo arquivo local. Todos na conversa podem ver o link completo."

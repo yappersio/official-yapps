@@ -1,9 +1,8 @@
 // MIT License. Copyright (c) 2026 Yappers contributors.
 //
-// Watch together: everyone picks the same local file (or plays the bundled
-// clip); play, pause, seek and speed are shared. The sync engine is
-// `logic.js`; this file is the page, the media element and the host wiring.
+// A shared link plays in the host. Local files stay browser-backed on each device.
 
+import { LinkPlayer, linkMedia } from "./links.js";
 import { fingerprint } from "./fingerprint.js";
 import { cleanControl, sameMedia, shortHash, WatchSync } from "./logic.js";
 import { checkpointEntries } from "./logic.js";
@@ -26,7 +25,17 @@ const COPY = {
     full: "The live session is full.",
     busy: "A call is in progress.",
     title: "Watch together",
-    subtitle: "Everyone chooses the same local video or audio file on their device. Links don’t work here.",
+    subtitle: "Share a video link or choose the same local file. Everyone in this chat can see the full link.",
+    link: "Video link",
+    load: "Load for everyone",
+    badLink: "Use an HTTPS YouTube, Vimeo, Twitch video or clip link, or a direct .mp4 or .webm link.",
+    opening: "Loading video…",
+    linkFailed: "Video unavailable. Try again or use a different link.",
+    denied: "Video links were declined for this session.",
+    clipHint: "Twitch clips start and stop together. Seeking and speed are unavailable.",
+    stop: "Stop",
+    fileMode: "Local file",
+    upgrade: "Use a Yappers version with video link support.",
     pick: "Pick a video or audio file",
     clip: "Choose sample clip",
     clipName: "Sample clip",
@@ -64,7 +73,17 @@ const COPY = {
     full: "Canlı oturum dolu.",
     busy: "Bir görüşme sürüyor.",
     title: "Birlikte izle",
-    subtitle: "Herkes kendi cihazından aynı yerel video veya ses dosyasını seçer. Bağlantılar burada çalışmaz.",
+    subtitle: "Bir video bağlantısı paylaş veya aynı yerel dosyayı seç. Bu sohbetteki herkes bağlantının tamamını görebilir.",
+    link: "Video bağlantısı",
+    load: "Herkes için yükle",
+    badLink: "HTTPS ile bir YouTube, Vimeo, Twitch videosu veya klibi ya da doğrudan .mp4 veya .webm bağlantısı kullan.",
+    opening: "Video yükleniyor…",
+    linkFailed: "Video açılamadı. Tekrar dene veya başka bir bağlantı kullan.",
+    denied: "Bu oturumda video bağlantıları reddedildi.",
+    clipHint: "Twitch klipleri birlikte başlar ve durur. Sarma ve hız ayarı yok.",
+    stop: "Durdur",
+    fileMode: "Yerel dosya",
+    upgrade: "Video bağlantılarını destekleyen bir Yappers sürümü kullan.",
     pick: "Bir video ya da ses dosyası seç",
     clip: "Örnek klibi seç",
     clipName: "Örnek klip",
@@ -102,7 +121,17 @@ const COPY = {
     full: "Die Live-Sitzung ist voll.",
     busy: "Ein Anruf läuft.",
     title: "Gemeinsam schauen",
-    subtitle: "Alle wählen dieselbe lokale Video- oder Audiodatei auf ihrem Gerät. Links funktionieren hier nicht.",
+    subtitle: "Teile einen Videolink oder wähle dieselbe lokale Datei. Alle im Chat sehen den vollständigen Link.",
+    link: "Videolink",
+    load: "Für alle laden",
+    badLink: "Verwende einen HTTPS-Link zu YouTube, Vimeo, einem Twitch-Video oder Clip oder direkt zu einer .mp4- oder .webm-Datei.",
+    opening: "Video wird geladen…",
+    linkFailed: "Video nicht verfügbar. Versuche es erneut oder nutze einen anderen Link.",
+    denied: "Videolinks wurden für diese Sitzung abgelehnt.",
+    clipHint: "Twitch-Clips starten und stoppen gemeinsam. Spulen und Geschwindigkeit sind nicht verfügbar.",
+    stop: "Stopp",
+    fileMode: "Lokale Datei",
+    upgrade: "Nutze eine Yappers-Version mit Videolinks.",
     pick: "Video- oder Audiodatei wählen",
     clip: "Beispielclip wählen",
     clipName: "Beispielclip",
@@ -140,7 +169,17 @@ const COPY = {
     full: "La sesión en vivo está llena.",
     busy: "Hay una llamada en curso.",
     title: "Ver juntos",
-    subtitle: "Cada persona elige el mismo archivo local de video o audio en su dispositivo. Los enlaces no funcionan aquí.",
+    subtitle: "Comparte un enlace de vídeo o elige el mismo archivo local. Todos en el chat pueden ver el enlace completo.",
+    link: "Enlace de vídeo",
+    load: "Cargar para todos",
+    badLink: "Usa un enlace HTTPS de YouTube, Vimeo, un vídeo o clip de Twitch o un enlace directo a .mp4 o .webm.",
+    opening: "Cargando vídeo…",
+    linkFailed: "Vídeo no disponible. Vuelve a intentarlo o usa otro enlace.",
+    denied: "Se rechazaron los enlaces de vídeo en esta sesión.",
+    clipHint: "Los clips de Twitch se inician y detienen juntos. No permiten saltos ni cambios de velocidad.",
+    stop: "Detener",
+    fileMode: "Archivo local",
+    upgrade: "Usa una versión de Yappers compatible con enlaces de vídeo.",
     pick: "Elige un archivo de video o audio",
     clip: "Elegir clip de ejemplo",
     clipName: "Clip de ejemplo",
@@ -178,7 +217,17 @@ const COPY = {
     full: "La session en direct est complète.",
     busy: "Un appel est en cours.",
     title: "Regarder ensemble",
-    subtitle: "Chacun choisit le même fichier vidéo ou audio sur son appareil. Les liens ne fonctionnent pas ici.",
+    subtitle: "Partage un lien vidéo ou choisis le même fichier local. Tout le monde dans la conversation voit le lien complet.",
+    link: "Lien vidéo",
+    load: "Charger pour tout le monde",
+    badLink: "Utilise un lien HTTPS vers YouTube, Vimeo, une vidéo ou un clip Twitch, ou un lien direct vers un fichier .mp4 ou .webm.",
+    opening: "Chargement de la vidéo…",
+    linkFailed: "Vidéo indisponible. Réessaie ou utilise un autre lien.",
+    denied: "Les liens vidéo ont été refusés pour cette session.",
+    clipHint: "Les clips Twitch démarrent et s’arrêtent ensemble. La position et la vitesse ne sont pas réglables.",
+    stop: "Arrêter",
+    fileMode: "Fichier local",
+    upgrade: "Utilise une version de Yappers compatible avec les liens vidéo.",
     pick: "Choisir un fichier vidéo ou audio",
     clip: "Choisir l’extrait fourni",
     clipName: "Extrait d'exemple",
@@ -216,7 +265,17 @@ const COPY = {
     full: "A sessão ao vivo está lotada.",
     busy: "Há uma chamada em andamento.",
     title: "Assistir juntos",
-    subtitle: "Cada pessoa escolhe o mesmo arquivo local de vídeo ou áudio em seu dispositivo. Links não funcionam aqui.",
+    subtitle: "Compartilhe um link de vídeo ou escolha o mesmo arquivo local. Todos na conversa podem ver o link completo.",
+    link: "Link de vídeo",
+    load: "Carregar para todos",
+    badLink: "Use um link HTTPS do YouTube, Vimeo, de um vídeo ou clipe da Twitch ou um link direto para .mp4 ou .webm.",
+    opening: "Carregando vídeo…",
+    linkFailed: "Vídeo indisponível. Tente novamente ou use outro link.",
+    denied: "Os links de vídeo foram recusados nesta sessão.",
+    clipHint: "Os clipes da Twitch começam e param juntos. Não é possível avançar nem mudar a velocidade.",
+    stop: "Parar",
+    fileMode: "Arquivo local",
+    upgrade: "Use uma versão do Yappers com suporte a links de vídeo.",
     pick: "Escolha um arquivo de vídeo ou áudio",
     clip: "Escolher clipe de exemplo",
     clipName: "Clipe de exemplo",
@@ -317,7 +376,24 @@ const player = {
   },
 };
 
+const linkApi = host.yappers?.linkVideo;
+const links = new LinkPlayer(linkApi, (phase) => {
+  if (phase === "blocked") playbackFailed = true;
+  if (phase === "playing") playbackFailed = false;
+  if (phase === "ended" && canWrite && sync.control?.dev === sync.device && sync.control.playing) sync.pause();
+  if (phase === "ready" || phase === "playing" || phase === "paused") sync.apply();
+  render();
+});
+
 const sync = new WatchSync({
+  links,
+  onSource() {
+    video.pause();
+    release();
+    loading = "";
+    errorText = "";
+    playbackFailed = false;
+  },
   addr: host.selfAddr || "local",
   now: () => Date.now(),
   sendUpdate: (payload) => {
@@ -344,6 +420,24 @@ let refusal = "";
 const reports = new Map();
 let reportFrame = null;
 const fileInput = $("file");
+const linkInput = $("link");
+const linkError = $("link-error");
+linkInput.placeholder = "YouTube, Vimeo, Twitch, .mp4, .webm";
+$("link-label").textContent = text.link;
+$("load").textContent = text.load;
+$("links").hidden = !canWrite;
+$("links").noValidate = true;
+$("links").addEventListener("submit", (event) => {
+  event.preventDefault();
+  if (!canWrite) return;
+  const media = linkMedia(linkInput.value.trim());
+  linkError.textContent = !media ? text.badLink : !linkApi ? text.upgrade : "";
+  linkError.hidden = !linkError.textContent;
+  if (!media || !linkApi) return;
+  links.close();
+  sync.load(media);
+  render();
+});
 const share = $("share");
 share.textContent = text.share;
 
@@ -410,6 +504,8 @@ function checkFile(job, file) {
 }
 
 function open(file) {
+  linkError.hidden = true;
+  links.close();
   video.pause();
   release();
   sync.media = null;
@@ -451,24 +547,28 @@ share.addEventListener("click", () => {
   render();
 });
 window.addEventListener?.("pagehide", (event) => {
-  if (!event.persisted) release();
+  if (!event.persisted) {
+    links.close();
+    release();
+  }
 });
 
 nodes.play.addEventListener("click", () => {
   if (playbackFailed && sync.control?.playing) {
     playbackFailed = false;
-    player.play();
+    if (sync.media?.url) linkApi.play();
+    else player.play();
     render();
     return;
   }
   if (!canWrite) return;
-  if (video.ended) video.currentTime = 0;
+  if (!sync.media?.url && video.ended) video.currentTime = 0;
   if (sync.control?.playing) sync.pause();
   else sync.play();
   render();
 });
-nodes.back.addEventListener("click", () => canWrite && sync.seek(player.currentTime - 10));
-nodes.forward.addEventListener("click", () => canWrite && sync.seek(player.currentTime + 10));
+nodes.back.addEventListener("click", () => canWrite && sync.seek(sync.currentTime - 10));
+nodes.forward.addEventListener("click", () => canWrite && sync.seek(sync.currentTime + 10));
 nodes.seek.addEventListener("change", () => {
   if (canWrite) sync.seek(Number(nodes.seek.value));
 });
@@ -477,6 +577,7 @@ nodes.rate.addEventListener("change", () => {
 });
 
 function describe(media) {
+  if (media.url) return new URL(media.url).hostname;
   return text.media(media.name, formatSize(media.bytes), shortHash(media));
 }
 
@@ -489,15 +590,24 @@ function render() {
   if (!control?.playing) playbackFailed = false;
   const shared = control?.media;
   const mismatch = sync.mismatch();
+  const remote = sync.media?.url ? links.state : null;
+  const clip = remote && new URL(sync.media.url).hostname === "clips.twitch.tv";
+  const linkStatus = remote && (!linkApi ? text.upgrade :
+    remote.phase === "loading" ? text.opening : remote.phase === "denied" ? text.denied :
+    remote.phase === "invalid" ? text.badLink : remote.phase === "unavailable" ? text.linkFailed : "");
+  const ended = remote ? remote.phase === "ended" : video.ended;
   if (mismatch && !video.paused) video.pause();
   const peers = [...reports].map(([by, report]) =>
     [by, describe(report.media), comparison(report.media)].filter(Boolean).join(" · "));
   const message = [
-    loading || errorText || (sync.media ? `${text.local} · ${describe(sync.media)}` : text.none),
-    shared && [text.shared, describe(shared), comparison(shared)].filter(Boolean).join(" · "),
+    remote ? `${text.link} · ${describe(sync.media)}` :
+      loading || errorText || (sync.media ? `${text.local} · ${describe(sync.media)}` : shared ? text.none : text.fileMode),
+    linkStatus,
+    clip && text.clipHint,
+    shared && !remote && [shared.url ? text.link : text.shared, describe(shared), comparison(shared)].filter(Boolean).join(" · "),
     mismatch && text.mismatch,
     !canWrite && text.readOnly,
-    sync.media && !mismatch && (video.ended ? text.ended : playbackFailed ? text.blocked :
+    sync.media && !mismatch && !linkStatus && (ended ? text.ended : playbackFailed ? text.blocked :
       control?.playing ? (control.dev === sync.device ? text.playing : text.following) : text.paused),
     sendFailed && text.failed,
     live && (sync.live ? text.live : sync.liveOff ? text.liveOff : text.joining), refusal,
@@ -507,26 +617,30 @@ function render() {
   if (nodes.shared.textContent !== list) nodes.shared.textContent = list;
   nodes.shared.hidden = !list;
   share.hidden = !mismatch || !canWrite;
-  video.hidden = !sync.media && !loading;
-  $("controls").hidden = !sync.media || mismatch;
+  video.hidden = !!remote || (!sync.media && !loading);
+  $("controls").hidden = !sync.media || mismatch || !!linkStatus;
+  $("rate-field").hidden = !!remote && !remote.adjustable;
+  $("seek-field").hidden = !!remote && !remote.seekable;
+  nodes.back.hidden = nodes.forward.hidden = !!remote && !remote.seekable;
+  if (remote) nodes.seek.value = String(Math.floor(links.currentTime));
   for (const button of [nodes.play, nodes.back, nodes.forward, nodes.seek, nodes.rate]) {
     button.disabled = !sync.media || mismatch || !canWrite;
   }
   if (sync.media) updateDuration();
   if (playbackFailed && control?.playing && !mismatch) nodes.play.disabled = false;
-  nodes.play.textContent = control?.playing && !playbackFailed ? text.pause : text.play;
+  nodes.play.textContent = control?.playing && !playbackFailed ? (clip ? text.stop : text.pause) : text.play;
   if (control) nodes.rate.value = String(control.rate);
 }
 
 function updateDuration() {
-  const duration = Number.isFinite(video.duration) ? video.duration : 0;
+  const duration = sync.media?.url ? links.state?.duration ?? 0 : Number.isFinite(video.duration) ? video.duration : 0;
   nodes.seek.max = String(Math.floor(duration));
   nodes.seek.disabled = !canWrite || duration <= 0 || sync.mismatch();
 }
 
 video.addEventListener("durationchange", updateDuration);
 video.addEventListener("error", () => {
-  if (video.error && (pending || sync.media)) fail();
+  if (video.error && !sync.media?.url && (pending || sync.media)) fail();
 });
 video.addEventListener("loadedmetadata", () => {
   if (!pending || video.readyState < 1) return;
@@ -535,10 +649,10 @@ video.addEventListener("loadedmetadata", () => {
   ready(pending);
 });
 video.addEventListener("timeupdate", () => {
-  nodes.seek.value = String(Math.floor(video.currentTime));
+  if (!sync.media?.url) nodes.seek.value = String(Math.floor(video.currentTime));
 });
 video.addEventListener("ended", () => {
-  if (canWrite && sync.control?.dev === sync.device) sync.pause();
+  if (!sync.media?.url && canWrite && sync.control?.dev === sync.device) sync.pause();
   render();
 });
 
@@ -549,7 +663,7 @@ host.setUpdateListener(checkpoints.listen((update) => {
   // Only durable updates carry verified senders. Realtime names are unverified.
   const by = update?.yappers?.sender?.addr;
   const control = cleanControl(update?.payload, by);
-  if (control?.media && by !== sync.addr && control.at >= (reports.get(by)?.at ?? -Infinity)) {
+  if (control?.media && !control.media.url && by !== sync.addr && control.at >= (reports.get(by)?.at ?? -Infinity)) {
     reports.set(by, control);
     if (reports.size > 100) reports.delete(reports.keys().next().value);
     // The sync engine renders when it adopts a control. Coalesce reports

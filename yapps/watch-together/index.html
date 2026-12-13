@@ -15,6 +15,13 @@
         <p id="subtitle" class="subtitle"></p>
       </header>
       <p id="preview" class="preview" hidden></p>
+      <form id="links" class="row">
+        <label class="field"><span id="link-label">Video link</span>
+          <input type="url" id="link" maxlength="2048" autocomplete="off" spellcheck="false" required />
+        </label>
+        <button class="primary" id="load" type="submit">Load for everyone</button>
+      </form>
+      <p id="link-error" role="alert" hidden></p>
       <div class="row">
         <label class="picker"><span id="pick">Pick a file</span>
           <input type="file" accept="video/*,audio/*,.m4v,.m4a,.mov,.webm,.ogg,.wav" id="file" />
@@ -31,10 +38,10 @@
           <button id="play" class="primary" type="button">Play</button>
           <button id="forward" type="button">Forward</button>
         </div>
-        <label class="field"><span id="seek-label">Position</span>
+        <label class="field" id="seek-field"><span id="seek-label">Position</span>
           <input id="seek" type="range" min="0" max="0" step="1" value="0" />
         </label>
-        <label class="field"><span id="rate-label">Speed</span>
+        <label class="field" id="rate-field"><span id="rate-label">Speed</span>
           <select id="rate">
             <option value="0.5">0.5×</option>
             <option value="0.75">0.75×</option>

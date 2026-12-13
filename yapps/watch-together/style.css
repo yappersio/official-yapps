@@ -122,12 +122,25 @@ select {
   cursor: pointer;
 }
 
-.picker:focus-within,
 button.primary {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-text);
 }
+
+#links { align-items: end; }
+#links .field { flex: 1 1 15rem; min-width: 0; }
+#link {
+  font: inherit;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius);
+  padding: 8px 12px;
+  min-height: 44px;
+}
+#link-error { margin: 0; }
+.picker { flex: 1 1 auto; text-align: center; }
 
 button:disabled,
 select:disabled,
