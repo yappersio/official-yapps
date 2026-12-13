@@ -357,7 +357,11 @@ function release() {
   clearTimeout(pending?.timeout);
   pending?.worker?.terminate();
   pending = null;
-  if (objectUrl) URL.revokeObjectURL(objectUrl);
+  if (objectUrl) {
+    video.removeAttribute("src");
+    video.load();
+    URL.revokeObjectURL(objectUrl);
+  }
   objectUrl = null;
 }
 
@@ -435,7 +439,7 @@ function open(file) {
 
 // Keep the file browser-backed. A bridge that imports bytes can exhaust
 // memory before the picker promise even resolves.
-nodes.pick.addEventListener("click", () => fileInput.click());
+// The visible input receives the native gesture directly. No synchronous bridge round trip.
 fileInput.addEventListener("change", () => {
   const [file] = fileInput.files;
   fileInput.value = "";

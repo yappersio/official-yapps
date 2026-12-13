@@ -15,9 +15,10 @@
         <p id="subtitle" class="subtitle"></p>
       </header>
       <p id="preview" class="preview" hidden></p>
-      <input type="file" accept="video/*,audio/*,.m4v,.m4a,.mov,.webm,.ogg,.wav" id="file" hidden />
       <div class="row">
-        <button id="pick" class="primary" type="button">Pick a file</button>
+        <label class="picker"><span id="pick">Pick a file</span>
+          <input type="file" accept="video/*,audio/*,.m4v,.m4a,.mov,.webm,.ogg,.wav" id="file" />
+        </label>
         <button id="clip" class="secondary" type="button">Sample clip</button>
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>

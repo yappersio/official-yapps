@@ -275,3 +275,12 @@ test("a multi-gigabyte file reads only three bounded samples from disk", async (
   assert.equal(read, 3 * sample);
   assert.equal(actual, expected.digest("hex"));
 });
+
+test("file selection is a native input and playback owns only a revocable object URL", () => {
+  const html = readFileSync(new URL("../yapps/watch-together/index.html", import.meta.url), "utf8");
+  const js = readFileSync(new URL("../yapps/watch-together/app.js", import.meta.url), "utf8");
+  assert.match(html, /<label class="picker">[\s\S]*?<input type="file"[^>]*id="file" \/>/);
+  assert.doesNotMatch(js, /\.importFiles\(|fileInput\.click\(|\.arrayBuffer\(|FileReader/);
+  assert.match(js, /URL\.createObjectURL\(file\)/);
+  assert.match(js, /URL\.revokeObjectURL\(objectUrl\)/);
+});
