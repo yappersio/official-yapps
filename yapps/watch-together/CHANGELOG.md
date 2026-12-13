@@ -6,7 +6,7 @@
 
 ### en
 
-Stream local files with bounded fingerprinting. Show loading, playback, live sync and file comparisons without interrupting a session when joining.
+Load a shared video link in the Yappers player or choose matching local files. Twitch clips support a shared start and stop. Stream local files with bounded fingerprinting. Show loading, playback, live sync and file comparisons without interrupting a session when joining.
 
 ## 1.0.0
 

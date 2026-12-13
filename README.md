@@ -11,6 +11,17 @@ specification and the examples for building your own Yapp live at
 
 Everything here is MIT licensed and has no npm dependencies. The tools run on Node 18 or newer.
 
+## Watch together
+
+Open Watch together in a chat, paste an HTTPS video link and choose **Load for everyone**.
+Use the Yapp's controls to share playback. The Yappers player appears above the controls.
+A supported host can play YouTube, Vimeo, Twitch VODs and clips, and direct MP4 or WebM
+resources. Everyone in the chat receives the full link, including any access token in a
+direct URL. Share only links you intend everyone to have.
+
+You can also pick the same local file on each device. The file stays local. See the
+[playback and provider notes](yapps/README.md#watch-together) for limitations and testing.
+
 ## Layout
 
 ```text
