@@ -232,7 +232,8 @@ function element(tag, className, content) {
 
 function joinIfNeeded() {
   if (!live || !canWrite) return;
-  const joined = Object.values(state.joins).some((join) => join.by === identity.addr);
+  const joined = state.base?.players.some((p) => p.addr === identity.addr) ||
+    Object.values(state.joins).some((join) => join.by === identity.addr);
   if (!joined) send(createJoin(identity));
 }
 

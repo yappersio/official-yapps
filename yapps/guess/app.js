@@ -639,7 +639,7 @@ function renderTools() {
 // Actions ------------------------------------------------------------------------
 
 function joinGame() {
-  if (!canWrite) return;
+  if (!canWrite || (state.game && playerOf(state.game, self))) return;
   if (send(createJoin(selfName))) joinSentAt = Date.now();
   scheduleRender();
 }

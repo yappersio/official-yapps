@@ -231,11 +231,12 @@ export function cleanGame(payload) {
     ? payload.players
         .slice(0, MAX_PLAYERS)
         .map((player) => ({
-          a: stringOrEmpty(player?.a).slice(0, 128),
+          a: stringOrEmpty(player?.a),
           n: cleanText(player?.n, MAX_NAME),
           s: int(player?.s, 0, 1_000_000, 0),
         }))
-        .filter((player) => player.a)
+        .filter((player, i, list) => player.a && player.a.length <= 128 &&
+          list.findIndex((other) => other.a === player.a) === i)
     : [];
   return {
     rev: int(payload.rev, 0, 1e9, 0),
@@ -387,7 +388,7 @@ export function hostFold(host, update, now, selfAddr) {
   const payload = update?.payload ?? update;
   const sender = updateSender(update);
   const game = host.game;
-  if (!payload || typeof payload !== "object" || !sender) return false;
+  if (!payload || typeof payload !== "object" || !sender || sender.length > 128) return false;
   if (payload.yappersSetup !== undefined) {
     if (sender !== selfAddr || game.phase !== "lobby" || game.players.length > 0) return false;
     const settings = settingsFromSetup(payload.yappersSetup);
@@ -403,6 +404,7 @@ export function hostFold(host, update, now, selfAddr) {
     const held = cleanGame(payload);
     if (!held || held.rev < game.rev) return false;
     host.game = held;
+    host.joinBatch = null;
     host.published = JSON.stringify(publicGame(held));
     host.guesses = [];
     return false;
@@ -419,8 +421,17 @@ export function hostFold(host, update, now, selfAddr) {
       }
       return false;
     }
-    if (game.players.length >= MAX_PLAYERS) return false;
-    game.players.push({ a: sender.slice(0, 128), n: name, s: 0 });
+    // Only new arrivals in the same host tick compete for the remaining
+    // seats. Keep every earlier player and the current drawer in place.
+    if (host.joinBatch?.at !== now || host.joinBatch.phase !== game.phase) {
+      host.joinBatch = { at: now, phase: game.phase, first: game.players.length };
+    }
+    const { first } = host.joinBatch;
+    let index = first;
+    while (index < game.players.length && game.players[index].a < sender) index++;
+    if (index >= MAX_PLAYERS) return false;
+    game.players.splice(index, 0, { a: sender, n: name, s: 0 });
+    if (game.players.length > MAX_PLAYERS) game.players.pop();
     bump(host);
     return true;
   }

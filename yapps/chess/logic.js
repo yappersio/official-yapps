@@ -571,6 +571,8 @@ function store(state, node) {
 function refereeBoard(payload, sequence) {
   const seat = (value) =>
     typeof value === "string" && value.length > 0 && value.length <= 128 ? value : null;
+  const seats = { w: seat(payload.seats?.w), b: seat(payload.seats?.b) };
+  if (seats.w && seats.w === seats.b) return null;
   const name = (value) => stringOrEmpty(value).slice(0, 80);
   const moves = Array.isArray(payload.moves)
     ? payload.moves.filter(validUci).slice(0, 2_000)
@@ -585,7 +587,7 @@ function refereeBoard(payload, sequence) {
   return {
     sequence,
     round: roundOf(payload.round) ?? 0,
-    seats: { w: seat(payload.seats?.w), b: seat(payload.seats?.b) },
+    seats,
     names: { w: name(payload.names?.w), b: name(payload.names?.b) },
     moves,
     result,
@@ -604,13 +606,14 @@ export function reduce(state, update, referee = null) {
   if (update?.yappers?.carry === true) return loadCarry(state, payload, referee);
   if (!payload || typeof payload !== "object" || payload.v !== VERSION) return state;
   const sender = updateSender(update);
-  if (!sender.addr) return state;
+  if (!sender.addr || sender.addr.length > 128) return state;
 
   // The referee's board: only the bot deployer's, and only its newest by the
   // deployer's own sequence, so arrival order never matters.
   if (payload.kind === "board") {
     if (!referee || !sender.verified || sender.addr !== referee) return state;
     const board = refereeBoard(payload, sender.sequence ?? 0);
+    if (!board) return state;
     const prior = state.boards.get(board.round);
     if (!prior || board.sequence > prior.sequence ||
         (board.sequence === prior.sequence && board.key > prior.key)) {
@@ -644,7 +647,7 @@ export function reduce(state, update, referee = null) {
   const node = {
     op,
     kind: payload.kind,
-    by: sender.addr.slice(0, 128),
+    by: sender.addr,
     byName: sender.name.slice(0, 80),
     at: numberOrZero(payload.at),
     sequence: sender.sequence ?? numberOrZero(payload.at),
@@ -747,7 +750,7 @@ function loadCarry(state, carried, referee) {
       const payload = JSON.parse(carried.referee);
       if (payload && payload.kind === "board") {
         state.referee = refereeBoard(payload, 0);
-        state.boards.set(state.referee.round, state.referee);
+        if (state.referee) state.boards.set(state.referee.round, state.referee);
       }
     } catch (_) {}
     return state;
@@ -827,12 +830,23 @@ function lineup(state, round, claims) {
     return white?.color === "w" && black?.color === "b" &&
       white.by !== black.by && move.by === white.by;
   });
-  let white = claimWinner(claims.filter((sit) => sit.color === "w"));
+  // Two devices can win opposite colours concurrently. Keep that
+  // account's earlier winning claim (operation id breaks sequence ties).
+  // A lost bid must not prevent the player taking a vacant seat instead.
+  const winner = (color, exclude) =>
+    claimWinner(claims.filter((sit) => sit.color === color && sit.by !== exclude));
+  let white = winner("w");
+  let black = winner("b");
+  if (white && black && white.by === black.by) {
+    if (compareNode(white, black) < 0) black = winner("b", white.by);
+    else white = winner("w", black.by);
+  }
   const eligible = roots.filter((move) => move.by === white?.by);
   const root = (eligible.length ? eligible : roots).sort(compareNode)[0] ?? null;
-  if (root) white = sits.get(root.roster[0]);
-  const black = root ? sits.get(root.roster[1]) :
-    claimWinner(claims.filter((sit) => sit.color === "b" && sit.by !== white?.by));
+  if (root) {
+    white = sits.get(root.roster[0]);
+    black = sits.get(root.roster[1]);
+  }
   const w = asPlayer(white);
   const b = asPlayer(black);
   return round % 2 ? { a: b, b: w, root } : { a: w, b, root };

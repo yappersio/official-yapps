@@ -23,7 +23,13 @@ function stringOrEmpty(value) {
 }
 
 function seat(value) {
-  return typeof value === "string" && value.length > 0 ? value.slice(0, 128) : null;
+  return typeof value === "string" && value.length > 0 && value.length <= 128 ? value : null;
+}
+
+function boardSeats(payload) {
+  const x = seat(payload.seats?.x);
+  const o = seat(payload.seats?.o);
+  return x && x === o ? null : { x, o };
 }
 
 export function winnerOf(board) {
@@ -65,19 +71,27 @@ export function reduce(state, update, deployer) {
   if (!payload || payload.v !== VERSION) return state;
   if (!isDeployer(update, deployer)) return state;
   if (payload.kind !== "board") return state;
+  const seats = boardSeats(payload);
+  if (!seats) return state;
   const board = normaliseBoard(payload.board) ?? Array(9).fill(null);
   const round = Number.isSafeInteger(payload.round) && payload.round >= 0 ? payload.round : 0;
   const result =
     payload.result === "x" || payload.result === "o" || payload.result === "draw"
       ? payload.result
       : winnerOf(board);
+  // Only the referee publishes. Reordered deliveries and simultaneous
+  // reports from that address must select one identical board everywhere.
+  const sequence = Number.isSafeInteger(update?.yappers?.sequence) ? update.yappers.sequence : 0;
+  const rank = JSON.stringify([board.filter(Boolean).length, Number(!!seats.x) + Number(!!seats.o),
+    seats.x, seats.o, board, payload.turn === "o", result]);
+  if (state.ready && (round < state.round || (round === state.round &&
+      (sequence < state.sequence || (sequence === state.sequence && rank <= state.rank))))) return state;
   return {
     ...state,
+    sequence,
+    rank,
     board,
-    seats: {
-      x: seat(payload.seats?.x),
-      o: seat(payload.seats?.o),
-    },
+    seats,
     turn: payload.turn === "o" ? "o" : "x",
     result,
     round,
@@ -166,7 +180,7 @@ function nextRound(referee, seats, activity) {
 /// referee's own clock at the request's arrival: the one input a seat's idleness is judged by, so
 /// the same requests with the same arrival times always give the same board.
 export function refereeApply(referee, payload, sender, now = 0) {
-  if (!payload || payload.v !== VERSION || !sender) return referee;
+  if (!payload || payload.v !== VERSION || !seat(sender)) return referee;
   const touched = touch(referee, sender, now);
   const applied = applyRequest(touched, payload, sender, now);
   return applied;
@@ -194,20 +208,28 @@ function applyRequest(referee, payload, sender, now) {
   const kind = payload.type ?? payload.kind;
   if (kind === "join") {
     if (seatOf(referee, sender)) return referee;
-    const taken = (symbol) => ({
-      ...referee,
-      seats: { ...referee.seats, [symbol]: sender.slice(0, 128) },
-      activity: { ...referee.activity, [symbol]: now || null },
-    });
-    if (!referee.seats.x) return taken("x");
-    if (!referee.seats.o) return taken("o");
+    // Only claims made at the same referee tick compete. Earlier seats
+    // stay put, and the first move freezes the roster even within that tick.
+    const free = ["x", "o"].filter((symbol) => !referee.seats[symbol]);
+    const open = referee.claims?.at === now && !referee.board.some(Boolean)
+      ? referee.claims.open : free;
+    if (open.length) {
+      const contenders = [...open.map((symbol) => referee.seats[symbol]).filter(Boolean), sender].sort();
+      const seats = { ...referee.seats };
+      const activity = { ...referee.activity };
+      open.forEach((symbol, i) => {
+        seats[symbol] = contenders[i] ?? null;
+        activity[symbol] = seats[symbol] ? now || null : null;
+      });
+      return { ...referee, seats, activity, claims: { at: now, open } };
+    }
     // Both seats are taken: one whose player has been silent for SEAT_IDLE_MS goes to the newcomer,
     // and the game starts over (a half-played board is not the newcomer's to finish).
     const idle = idleSeat(referee, now);
     if (idle === null) return referee;
     return nextRound(
       referee,
-      { ...referee.seats, [idle]: sender.slice(0, 128) },
+      { ...referee.seats, [idle]: sender },
       { ...referee.activity, [idle]: now }
     );
   }
@@ -285,13 +307,21 @@ export function refereeResume(referee, payload) {
   if (!payload || payload.v !== VERSION || (payload.type ?? payload.kind) !== "board") return referee;
   const board = normaliseBoard(payload.board);
   const round = Number.isSafeInteger(payload.round) && payload.round >= 0 ? payload.round : 0;
-  if (!board) return referee;
+  const seats = boardSeats(payload);
+  if (!board || !seats) return referee;
   const filled = (cells) => cells.filter(Boolean).length;
-  if (round < referee.round || (round === referee.round && filled(board) <= filled(referee.board))) return referee;
+  if (round < referee.round) return referee;
+  if (round === referee.round) {
+    const progress = filled(board) - filled(referee.board);
+    // A checkpoint can contain the complete roster before move one.
+    if (progress < 0 || (progress === 0 && (filled(board) ||
+        filled(Object.values(seats)) <= filled(Object.values(referee.seats))))) return referee;
+  }
   return {
     ...referee,
     board,
-    seats: { x: seat(payload.seats?.x), o: seat(payload.seats?.o) },
+    seats,
+    claims: null,
     turn: payload.turn === "o" ? "o" : "x",
     result: payload.result === "x" || payload.result === "o" || payload.result === "draw" ? payload.result : winnerOf(board),
     round,

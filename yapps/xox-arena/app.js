@@ -325,7 +325,7 @@ function render() {
 }
 
 function sendJoin() {
-  if (!live || !canWrite || state.localJoin) return;
+  if (!live || !canWrite || state.localJoin || selfSeat(state, identity.addr)) return;
   if (request(createJoin(), `${identity.name || "Player"} · ${text.title}`)) {
     state = markJoined(state);
     render();
@@ -367,19 +367,20 @@ host.setUpdateListener(
   checkpoints.listen((update) => {
     const payload = update?.payload ?? update;
     const sender = updateSender(update);
-    if (deployer && sender === deployer && payload?.kind === "board") {
+    const next = reduce(state, update, deployer);
+    if (next !== state) {
       pendingSince = null;
       if (requestedMove && payload.round === requestedMove.round && Array.isArray(payload.board)) {
         notice = payload.board[requestedMove.cell] === selfSeat(state, identity.addr) ? "" : text.refused;
       }
       requestedMove = null;
       if (hosting) {
-        published = JSON.stringify(boardPayload(reduce(initialState(), update, deployer)));
+        published = JSON.stringify(boardPayload(next));
         // Its own board: the requests a checkpoint released are in it.
         referee = refereeResume(referee, payload);
       }
     }
-    state = reduce(state, update, deployer);
+    state = next;
     if (hosting && isRequest(payload)) {
       referee = refereeApply(referee, payload, sender, Date.now());
     }

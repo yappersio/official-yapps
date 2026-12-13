@@ -138,10 +138,11 @@ function loadCarry(state, carried) {
   const round = Number.isInteger(carried.round) && carried.round >= 0 ? carried.round : 0;
   const players = Array.isArray(carried.players)
     ? carried.players
-        .filter((player) => player && typeof player.addr === "string" && player.addr)
         .slice(0, 2)
+        .filter((player, index, pair) => player && typeof player.addr === "string" &&
+          player.addr && player.addr.length <= 128 && (index === 0 || player.addr !== pair[0]?.addr))
         .map((player) => ({
-          addr: player.addr.slice(0, 128),
+          addr: player.addr,
           name: stringOrEmpty(player.name).slice(0, 80),
           join: stringOrEmpty(player.join).slice(0, 128),
         }))
@@ -206,7 +207,7 @@ export function reduce(state, update) {
   if (update?.yappers?.carry === true) return loadCarry(state, payload);
   if (!payload || payload.v !== VERSION) return state;
   const sender = updateSender(update);
-  if (!sender.addr) return state;
+  if (!sender.addr || sender.addr.length > 128) return state;
   const base = {
     op: stringOrEmpty(payload.op).slice(0, 128),
     at: numberOrZero(payload.at),
@@ -275,7 +276,7 @@ export function reduce(state, update) {
 // The verified sender and the author's sequence, never the payload's `at`,
 // decide the two candidates.
 function candidatesOf(state) {
-  const players = [];
+  const players = [...(state.base?.players ?? [])];
   for (const join of Object.values(state.joins).sort(compareNode)) {
     if (players.length >= 2) break;
     if (!players.some((player) => player.addr === join.by)) {
